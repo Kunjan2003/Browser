@@ -25,15 +25,37 @@ class Journal:
                 url TEXT PRIMARY KEY, title TEXT NOT NULL, visits INTEGER NOT NULL, last TEXT NOT NULL
             );
             CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS changes(
+                kind TEXT NOT NULL, key TEXT NOT NULL, changed TEXT NOT NULL, gone INTEGER NOT NULL,
+                PRIMARY KEY(kind, key)
+            );
         """)
 
     def setting(self, key, default=None):
         row = self.db.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
         return json.loads(row["value"]) if row else default
 
-    def set_setting(self, key, value):
+    def set_setting(self, key, value, when=None):
         with self.db:
             self.db.execute("INSERT OR REPLACE INTO settings VALUES(?,?)", (key, json.dumps(value)))
+            self.mark("setting", key, False, when)
+
+    def mark(self, kind, key, gone, when=None):
+        """Note when something changed, so that sync can tell which copy is newer."""
+        when = datetime.now(timezone.utc).isoformat() if when is None else when
+        self.db.execute("INSERT OR REPLACE INTO changes VALUES(?,?,?,?)", (kind, key, when, gone))
+
+    def changes(self):
+        return {(row["kind"], row["key"]): (row["changed"], bool(row["gone"]))
+                for row in self.db.execute("SELECT * FROM changes")}
+
+    def put_bookmark(self, url, title, gone=False, when=None):
+        with self.db:
+            if gone:
+                self.db.execute("DELETE FROM bookmarks WHERE url=?", (url,))
+            else:
+                self.db.execute("INSERT OR REPLACE INTO bookmarks VALUES(?,?)", (url, title))
+            self.mark("bookmark", url, gone, when)
 
     def visit(self, url, title):
         with self.db:
@@ -64,8 +86,10 @@ class Journal:
     def toggle_bookmark(self, url, title):
         with self.db:
             if self.db.execute("DELETE FROM bookmarks WHERE url=?", (url,)).rowcount:
+                self.mark("bookmark", url, True)
                 return False
             self.db.execute("INSERT INTO bookmarks VALUES(?,?)", (url, title))
+            self.mark("bookmark", url, False)
             return True
 
     def capture(self, title, url, note, png):

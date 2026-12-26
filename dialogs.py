@@ -159,7 +159,8 @@ class SettingsDialog(QDialog):
         self.block = QCheckBox("Block common ads and trackers", checked=browser.pref("block", True))
         self.dark = QCheckBox("Force dark mode on web pages", checked=browser.pref("dark", False))
         self.vertical = QCheckBox("Show tabs vertically", checked=browser.pref("vertical", False))
-        for box in (self.restore, self.block, self.dark, self.vertical):
+        self.updates = QCheckBox("Check for new versions every day", checked=browser.pref("updates", True))
+        for box in (self.restore, self.block, self.dark, self.vertical, self.updates):
             layout.addWidget(box)
         layout.addWidget(QLabel("Your own search engines. Use %s where the search words go."))
         self.custom = [list(engine) for engine in browser.pref("engines", [])]
@@ -220,7 +221,7 @@ class SettingsDialog(QDialog):
     def apply(self):
         journal = self.browser.journal
         for key, value in {"engines": self.custom, "engine": self.default.currentText(),
-                           "restore": self.restore.isChecked(), "block": self.block.isChecked(),
+                           "restore": self.restore.isChecked(), "block": self.block.isChecked(), "updates": self.updates.isChecked(),
                            "dark": self.dark.isChecked(), "vertical": self.vertical.isChecked()}.items():
             journal.set_setting(key, value)
         self.browser.apply_settings()

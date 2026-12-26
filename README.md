@@ -2,7 +2,11 @@
 
 A desktop web browser for people who need to show how they reached a result. Browse with tabs, history, private windows, split view, tracker blocking and 27 built-in search engines. Capture a sequence of visible pages with notes, then export a self-contained QA report.
 
-## Run on Windows
+## Install
+
+Download the newest **Setup.exe** (Windows) or **Android-test.apk** from [Releases](https://github.com/Kunjan2003/Browser/releases). Neither is signed with a paid certificate, so Windows SmartScreen and Android show a warning first.
+
+## Run from source on Windows
 
 1. Install 64-bit Python 3.12 or 3.13 with its Windows Python launcher.
 2. Extract or clone the project to a writable folder.
@@ -36,6 +40,20 @@ Choose the default from the button beside the address bar. If a search is open o
 
 Add any other engine in **☰ → Settings** with its address and `%s` where the search words go. Address suggestions come only from local history and bookmarks.
 
+## Features
+
+All of these are in the **☰** menu.
+
+- **Passwords:** logins are encrypted with AES-256-GCM under a master password that is never stored and cannot be recovered. Logins are offered only to the exact site they were saved on, and only filled when you press Ctrl+Shift+L. Import a CSV exported from Chrome, Edge or Firefox.
+- **Ad blocking:** EasyList, EasyPrivacy and IndianList, refreshed every four days. Switch it off for one site from the menu.
+- **Sync:** choose a folder that OneDrive, Google Drive or Dropbox already copies between computers. Bookmarks, logins, search engines and open tabs go into one encrypted file. History is not synced.
+- **Tab groups:** right-click a tab. **Reading mode:** F9. **Split view**, **screen sharing** and **passkeys** are supported.
+- **AI:** summarise a page, ask about it, or let it carry out a task one approved step at a time. Works with an Anthropic API key, any OpenAI-compatible service, or free with [Ollama](https://ollama.com) on your computer. Page text is sent only when you press a button. Password, card and file fields are never shown to the AI.
+- **Extensions:** add Manifest V3 extensions from a folder or ZIP. Many Chrome extensions rely on features this engine lacks.
+- **Updates:** checked daily. The installer is run only after you agree and only if its published checksum matches.
+
+The Android app in `android/` has tabs, the same search engines, bookmarks, history, tracker blocking and downloads. It does not sync with the desktop app yet.
+
 ## Controls
 
 | Action | Shortcut |
@@ -53,6 +71,8 @@ Add any other engine in **☰ → Settings** with its address and `%s` where the
 | Clear browsing data | Ctrl+Shift+Del |
 | Find in page | Ctrl+F |
 | Save as PDF | Ctrl+P |
+| Fill a saved login | Ctrl+Shift+L |
+| Reading mode | F9 |
 | Zoom in, out, reset | Ctrl++ / Ctrl+- / Ctrl+0 |
 | Full screen / Developer tools | F11 / F12 |
 
@@ -66,11 +86,11 @@ Tests create a temporary profile and journal, load the practice app and a loopba
 
 The interface uses the familiar [Firefox bookmark star](https://support.mozilla.org/en-US/kb/bookmarks-firefox) and the tabbed browsing model illustrated by the [Qt Simple Browser](https://doc.qt.io/qtforpython-6/examples/example_webenginewidgets_simplebrowser.html). Traceleaf adds a local evidence trail for manual QA. There is no account service or cloud upload.
 
-The renderer and network stack come from Qt WebEngine. This is an early desktop release. Dependency updates and security patches must be installed by the maintainer or user. Re-test after changing the version in requirements.txt. The release includes no extension store, account sync or automatic updater.
+The renderer and network stack come from Qt WebEngine. This is an early desktop release. Dependency updates and security patches must be installed by the maintainer or user. Re-test after changing the version in requirements.txt. `version.py` holds the version; pushing a matching tag such as `v0.3.0` builds and publishes the installer and APK. Reading mode uses Mozilla Readability (Apache 2.0, in `vendor/`).
 
 ## Known limits
 
 - The PySide6 wheels ship without the H.264 and AAC codecs, so videos that exist only in those formats do not play. VP9 and AV1 video works. Supporting them needs a custom Qt WebEngine build and codec licences.
 - There is no DRM (Widevine) module, so paid streaming services will not play protected video.
 - Google may refuse sign-in from browsers built on an embedded engine.
-- The tracker blocker uses a short built-in list, not a full filter list.
+- Pages that hit these limits can be opened with **☰ → More → Open this page in your other browser**. The Android app uses Android's own engine, which plays H.264 video.

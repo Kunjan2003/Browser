@@ -20,8 +20,10 @@ from PySide6.QtWidgets import (
 )
 
 from blocker import Blocker
+from extras import WORLD, Extras, build_menus
 from dialogs import ClearDialog, DownloadsDialog, HistoryDialog, SettingsDialog
 from journal import Journal
+from vault import Vault
 from search import (
     ASSISTANTS, COMPARE, DEFAULT, ENGINES, REFUSED, search_url, site_url, split_keyword,
 )
@@ -90,6 +92,7 @@ class BrowserPage(QWebEnginePage):
     def __init__(self, profile, parent, browser):
         super().__init__(profile, parent)
         self.browser = browser
+        self.reader = False  # set just before a reading-mode article is loaded
 
     def acceptNavigationRequest(self, url, kind, main_frame):
         if url.isLocalFile():
@@ -102,6 +105,12 @@ class BrowserPage(QWebEnginePage):
                 return False
             return any(url.toLocalFile() == local.toLocalFile() for local in LOCAL.values())
         scheme = url.scheme()
+        if main_frame and scheme == "data" and self.reader:
+            self.reader = False
+            return True
+        if main_frame and scheme in ("http", "https"):
+            # Reading mode switches scripts off; the next real page needs them.
+            self.settings().setAttribute(QWebEngineSettings.WebAttribute.JavascriptEnabled, True)
         if scheme in ("https", "http") or url == QUrl("about:blank"):
             return True
         if scheme in ("mailto", "tel"):
@@ -109,7 +118,7 @@ class BrowserPage(QWebEnginePage):
                 QDesktopServices.openUrl(url)
             return False
         # Embedded frames legitimately use these; a whole tab may not.
-        return not main_frame and scheme in ("about", "data", "blob")
+        return not main_frame and scheme in ("about", "data", "blob", "chrome-extension")
 
 
 class BrowserView(QWebEngineView):
@@ -135,13 +144,16 @@ class BrowserView(QWebEngineView):
         menu.popup(event.globalPos())
 
 
-class Browser(QMainWindow):
+class Browser(Extras, QMainWindow):
     def __init__(self, directory, profile, root=None):
         super().__init__()
         self.profile = profile
         self.root = root or self  # private windows share the main window's bookmarks and settings
         self.private = root is not None
         self.journal = root.journal if root else Journal(directory)
+        self.directory = Path(directory) if directory else root.directory
+        self.vault = root.vault if root else Vault(self.journal)
+        self.sync_box, self.other_devices, self.ai_panel = None, {}, None
         self.windows = []        # private windows opened from this one
         self.closed = []         # recently closed tab addresses
         self.printing = {}       # view -> what to do once its PDF is written
@@ -149,7 +161,10 @@ class Browser(QMainWindow):
         self.tools_windows = {}  # view -> developer tools window
         self.builtin = list(ENGINES)
         self.blocker = Blocker(profile)
+        if root:
+            self.blocker.engine = root.blocker.engine
         profile.setUrlRequestInterceptor(self.blocker)
+        self.setup_scripts()
         self.resize(1220, 800)
         self.setWindowTitle("Traceleaf")
         self.setStyleSheet(STYLE)
@@ -257,7 +272,7 @@ class Browser(QMainWindow):
             "Ctrl+P": self.save_pdf, "Ctrl+=": lambda: self.zoom(0.1), "Ctrl++": lambda: self.zoom(0.1),
             "Ctrl+-": lambda: self.zoom(-0.1), "Ctrl+0": lambda: self.zoom(None),
             "Ctrl+Shift+Del": self.clear_data, "F5": lambda: self.view().reload(),
-            "F11": self.toggle_fullscreen, "F12": self.devtools, "Esc": self.escape,
+            "Ctrl+Shift+L": self.fill_login, "F9": self.reader, "F11": self.toggle_fullscreen, "F12": self.devtools, "Esc": self.escape,
         }.items():
             shortcut = QShortcut(QKeySequence(key), self)
             shortcut.activated.connect(action)
@@ -266,12 +281,16 @@ class Browser(QMainWindow):
         self.panel.setVisible(not self.private)
         self.apply_settings()
         saved = [] if self.private or not self.pref("restore", True) else self.pref("session", [])
-        urls = [url for url in map(address_url, saved) if url is not None]
-        for url in urls or [HOME]:
-            self.add_tab(url)
-        if urls:
-            self.tabs.setCurrentIndex(min(self.pref("session_tab", 0), len(urls) - 1))
-
+        saved = [(item, None) if isinstance(item, str) else item for item in saved]
+        tabs = [(address_url(url), group) for url, group in saved]
+        tabs = [(url, group) for url, group in tabs if url is not None]
+        for url, group in tabs or [(HOME, None)]:
+            self.add_tab(url).group = group
+        if tabs:
+            self.tabs.setCurrentIndex(min(self.pref("session_tab", 0), len(tabs) - 1))
+            self.show_groups()
+            if self.view().group:
+                self.collapse_group(self.view().group, False)
         if not self.private:
             # Saved regularly so tabs come back after a crash or power cut.
             self.autosave = QTimer(self, interval=30000)
@@ -401,6 +420,8 @@ class Browser(QMainWindow):
             action.setCheckable(True)
             action.setChecked(host not in self.blocker.allowed)
         menu.addSeparator()
+        build_menus(self, menu)
+        menu.addSeparator()
         menu.addAction("Settings…", self.show_settings)
         corner = self.menu_button.mapToGlobal(self.menu_button.rect().bottomRight())
         menu.exec(corner - QPoint(menu.sizeHint().width(), 0))
@@ -473,8 +494,8 @@ class Browser(QMainWindow):
         shiboken6.delete(profile)
 
     def save_session(self):
-        urls = [display_url(self.tabs.widget(i).url()) for i in range(self.tabs.count())]
-        self.journal.set_setting("session", [url for url in urls if url])
+        views = [self.tabs.widget(i) for i in range(self.tabs.count())]
+        self.journal.set_setting("session", [[display_url(view.url()) or "traceleaf://home", view.group] for view in views])
         self.journal.set_setting("session_tab", self.tabs.currentIndex())
 
     # Find, zoom, full screen, PDF
@@ -549,6 +570,8 @@ class Browser(QMainWindow):
             if not self.isFullScreen():
                 self.before_full = (self.panel.isVisible(), self.side_page.isVisible(), self.isMaximized())
             self.panel.hide()
+            if self.ai_panel:
+                self.ai_panel.hide()
             if video:
                 self.side_page.hide()
             self.showFullScreen()
@@ -642,9 +665,11 @@ class Browser(QMainWindow):
         view = BrowserView(self)
         page = BrowserPage(self.profile, view, self)
         view.setPage(page)
-        page.setBackgroundColor(QColor("#f5f5ea"))
+        page.setBackgroundColor(QColor("white"))  # what websites expect
         page.settings().setAttribute(QWebEngineSettings.WebAttribute.LocalContentCanAccessRemoteUrls, False)
-        page.settings().setAttribute(QWebEngineSettings.WebAttribute.FullScreenSupportEnabled, True)
+        for ability in ("FullScreenSupportEnabled", "PluginsEnabled", "PdfViewerEnabled", "ScreenCaptureEnabled"):
+            page.settings().setAttribute(QWebEngineSettings.WebAttribute[ability], True)
+        self.setup_page(view, page)
         page.newWindowRequested.connect(self.open_popup)
         page.permissionRequested.connect(self.ask_permission)
         page.fullScreenRequested.connect(lambda request: self.page_fullscreen(view, request))
@@ -714,7 +739,12 @@ class Browser(QMainWindow):
             self.statusBar().showMessage("Pop-up blocked: " + request.requestedUrl().host(), 5000)
 
     def step_tab(self, by):
-        self.tabs.setCurrentIndex((self.tabs.currentIndex() + by) % self.tabs.count())
+        index = self.tabs.currentIndex()
+        for _ in range(self.tabs.count()):
+            index = (index + by) % self.tabs.count()
+            if self.tabs.isTabVisible(index):
+                self.tabs.setCurrentIndex(index)
+                return
 
     def tab_menu(self, index, position):
         if index < 0:
@@ -726,6 +756,7 @@ class Browser(QMainWindow):
         menu.addAction("Open in split view", lambda: self.open_split(view.url()))
         muted = view.page().isAudioMuted()
         menu.addAction("Unmute" if muted else "Mute", lambda: view.page().setAudioMuted(not muted))
+        self.group_menu(menu, view)
         menu.addSeparator()
         menu.addAction("Close", lambda: self.close_tab(self.tabs.indexOf(view)))
         menu.addAction("Close other tabs", lambda: self.close_others(view))
@@ -767,6 +798,7 @@ class Browser(QMainWindow):
             item = QListWidgetItem(self.tabs.tabIcon(index), self.tabs.tabText(index).replace("&&", "&"))
             item.setToolTip(self.tabs.tabToolTip(index))
             self.side_tabs.addItem(item)
+            item.setHidden(not self.tabs.isTabVisible(index))
         self.side_tabs.setCurrentRow(self.tabs.currentIndex())
         self.side_tabs.blockSignals(False)
 
@@ -790,7 +822,9 @@ class Browser(QMainWindow):
         if index >= 0:
             page = view.page()
             sound = "🔇 " if page.isAudioMuted() else "🔊 " if page.recentlyAudible() else ""
-            self.tabs.setTabText(index, sound + (title or "New tab")[:32].replace("&", "&&"))
+            group = self.pref("groups", {}).get(view.group)
+            badge = f"{group['colour']} {view.group}: ".replace("&", "&&") if group else ""
+            self.tabs.setTabText(index, sound + badge + (title or "New tab")[:32].replace("&", "&&"))
             self.tabs.setTabToolTip(index, title)
             self.sync_side()
             if view is self.view():
@@ -805,6 +839,9 @@ class Browser(QMainWindow):
             self.view().setFocus()
 
     def finished(self, view, ok):
+        hide = self.blocker.hide_script(view.url().toString(), view.url().host()) if ok else None
+        if hide:
+            view.page().runJavaScript(hide, WORLD.value)
         if ok and self.recordable(view):
             self.journal.visit(display_url(view.url()), view.title())
         if view is self.view():
@@ -980,6 +1017,7 @@ def main():
     profile = builder.createProfile("traceleaf", app)
     window = Browser(directory, profile)
     window.show()
+    window.start_services()
     result = app.exec()
     journal = window.journal
     window.dispose()

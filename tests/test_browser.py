@@ -19,7 +19,7 @@ from PySide6.QtWebEngineCore import QWebEngineProfile
 from PySide6.QtWidgets import QApplication, QDialogButtonBox, QFileDialog, QMessageBox, QPlainTextEdit
 
 from browser import HOME, Browser, address_url, display_url
-from blocker import Blocker
+from blocker import Blocker, build
 from dialogs import SettingsDialog
 from journal import Journal
 from search import ENGINES, search_url, split_keyword, valid_template
@@ -333,13 +333,14 @@ class BrowserTests(unittest.TestCase):
 
     def test_blocker(self):
         blocker = Blocker()
-        self.assertTrue(blocker.should_block("stats.g.doubleclick.net", "news.example"))
-        self.assertFalse(blocker.should_block("notdoubleclick.net", "news.example"))
-        self.assertFalse(blocker.should_block("www.hotjar.com", "hotjar.com"))
+        news = ("https://news.example/", "news.example", "script")
+        self.assertTrue(blocker.should_block("https://stats.g.doubleclick.net/x.js", *news))
+        self.assertFalse(blocker.should_block("https://notdoubleclick.net/x.js", *news))
+        self.assertFalse(blocker.should_block("https://www.hotjar.com/x.js", "https://hotjar.com/", "hotjar.com", "script"))
         blocker.allowed.add("news.example")
-        self.assertFalse(blocker.should_block("doubleclick.net", "news.example"))
-        # The same rule stops a real request: "localhost" plays the tracker here.
-        self.win.blocker.domains = {"tracker.localhost"}
+        self.assertFalse(blocker.should_block("https://doubleclick.net/x.js", *news))
+        # The same rule stops a real request: "tracker.localhost" plays the tracker here.
+        self.win.blocker.engine = build(["||tracker.localhost^"])
         self.visit()
         js(self.win.view(), f"""window.out='';fetch('http://tracker.localhost:{self.server.server_port}/',
             {{mode:'no-cors'}}).then(()=>out='loaded',()=>out='blocked');1""")

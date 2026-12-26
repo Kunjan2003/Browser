@@ -39,7 +39,9 @@ def wait(text, seconds=90):
             print("ok:", text)
             return found
         time.sleep(2)
-    raise SystemExit(f"Not on screen: {text}\n{found[:6000]}\n{adb('logcat', '-d', '-t', '150', '*:E')}")
+    raise SystemExit(f"Not on screen: {text}\n{found[:3000]}\n--- crashes\n{adb('logcat', '-d', '-b', 'crash')}"
+                     f"\n--- exits\n{adb('shell', 'dumpsys', 'activity', 'exit-info', APP)[:4000]}"
+                     f"\n--- activity\n{adb('logcat', '-d', '-b', 'events', '-t', '80')}")
 
 
 def tap(label):
@@ -76,10 +78,14 @@ tap("Bookmarks")
 wait(SITE + "/first")
 adb("shell", "input", "keyevent", "BACK")
 # Tabs and the chosen engine survive a restart.
-adb("shell", "input", "keyevent", "HOME")
-time.sleep(3)
-adb("shell", "am", "force-stop", APP)
-adb("shell", "am", "start", "-n", APP + "/.MainActivity")
-wait("Dummy page first")
-wait('text="Google"')
+for attempt in range(5):
+    adb("shell", "input", "keyevent", "HOME")
+    time.sleep(3)
+    adb("shell", "am", "force-stop", APP)
+    time.sleep(2)
+    adb("shell", "am", "start", "-n", APP + "/.MainActivity")
+    wait("Dummy page first")
+    wait('text="Google"')
+    time.sleep(3)
+    wait("Dummy page first", 10)
 print("Android app works.")

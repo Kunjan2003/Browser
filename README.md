@@ -1,6 +1,6 @@
 # Traceleaf
 
-A desktop web browser for people who need to show how they reached a result. Browse with tabs, search, back and forward, bookmarks and downloads. Capture a sequence of visible pages with notes, then export a self-contained QA report.
+A desktop web browser for people who need to show how they reached a result. Browse with tabs, history, private windows, split view, tracker blocking and 27 built-in search engines. Capture a sequence of visible pages with notes, then export a self-contained QA report.
 
 ## Run on Windows
 
@@ -24,7 +24,17 @@ python3 -m venv .venv
 4. Capture a second step describing the ₹100 discrepancy. Double-click either entry in the trail to review the saved image and note.
 5. Choose **Export trail**, extract the ZIP and open **index.html**. The report includes both steps in order, their visible URLs, UTC timestamps and viewport screenshots. **trail.json** contains the same metadata for other tools.
 
-Each capture is manual. The application saves bookmarks, your working trail and a Chromium site profile in the operating system's user data directory. A shared export includes the visible page contents, address and notes you chose to capture. Remove steps from the panel to begin a fresh trail. Search phrases use DuckDuckGo.
+Each capture is manual. The application saves bookmarks, your working trail and a Chromium site profile in the operating system's user data directory. A shared export includes the visible page contents, address and notes you chose to capture. Remove steps from the panel to begin a fresh trail. Private windows keep no history, cookies or site data after they close; bookmarks, settings and captured steps you save from one are kept.
+
+## Search engines
+
+Choose the default from the button beside the address bar. If a search is open or typed, picking another engine repeats it there. Type `@` and a keyword to use an engine once:
+
+- Web: `@d` DuckDuckGo, `@g` Google, `@b` Bing, `@br` Brave, `@y` Yahoo, `@sp` Startpage, `@e` Ecosia, `@q` Qwant, `@m` Mojeek, `@sw` Swisscows, `@k` Kagi, `@ya` Yandex, `@bd` Baidu, `@n` Naver
+- AI: `@p` Perplexity, `@gpt` ChatGPT, `@ai` Google AI Mode
+- Sites: `@yt` YouTube, `@w` Wikipedia, `@gi` Google Images, `@map` Google Maps, `@gs` Google Scholar, `@gh` GitHub, `@so` Stack Overflow, `@r` Reddit, `@az` Amazon India, `@fk` Flipkart
+
+Add any other engine in **☰ → Settings** with its address and `%s` where the search words go. Address suggestions come only from local history and bookmarks.
 
 ## Controls
 
@@ -36,6 +46,15 @@ Each capture is manual. The application saves bookmarks, your working trail and 
 | Reload | Ctrl+R |
 | Toggle bookmark | Ctrl+D |
 | Capture a step | Ctrl+Shift+S |
+| Reopen a closed tab | Ctrl+Shift+T |
+| Next or previous tab | Ctrl+Tab / Ctrl+Shift+Tab |
+| Private window | Ctrl+Shift+N |
+| History / Downloads | Ctrl+H / Ctrl+J |
+| Clear browsing data | Ctrl+Shift+Del |
+| Find in page | Ctrl+F |
+| Save as PDF | Ctrl+P |
+| Zoom in, out, reset | Ctrl++ / Ctrl+- / Ctrl+0 |
+| Full screen / Developer tools | F11 / F12 |
 
 ## Test
 
@@ -48,3 +67,10 @@ Tests create a temporary profile and journal, load the practice app and a loopba
 The interface uses the familiar [Firefox bookmark star](https://support.mozilla.org/en-US/kb/bookmarks-firefox) and the tabbed browsing model illustrated by the [Qt Simple Browser](https://doc.qt.io/qtforpython-6/examples/example_webenginewidgets_simplebrowser.html). Traceleaf adds a local evidence trail for manual QA. There is no account service or cloud upload.
 
 The renderer and network stack come from Qt WebEngine. This is an early desktop release. Dependency updates and security patches must be installed by the maintainer or user. Re-test after changing the version in requirements.txt. The release includes no extension store, account sync or automatic updater.
+
+## Known limits
+
+- The PySide6 wheels ship without the H.264 and AAC codecs, so videos that exist only in those formats do not play. VP9 and AV1 video works. Supporting them needs a custom Qt WebEngine build and codec licences.
+- There is no DRM (Widevine) module, so paid streaming services will not play protected video.
+- Google may refuse sign-in from browsers built on an embedded engine.
+- The tracker blocker uses a short built-in list, not a full filter list.

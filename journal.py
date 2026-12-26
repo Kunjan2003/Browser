@@ -1,4 +1,4 @@
-"""Local bookmarks and a single working trail. Each checkpoint is one transaction."""
+"""Local bookmarks, history, settings, open tabs and one working trail in a single SQLite file."""
 import json
 import os
 import sqlite3
@@ -21,7 +21,42 @@ class Journal:
                 id INTEGER PRIMARY KEY, title TEXT NOT NULL, url TEXT NOT NULL,
                 note TEXT NOT NULL, created TEXT NOT NULL, png BLOB NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS history(
+                url TEXT PRIMARY KEY, title TEXT NOT NULL, visits INTEGER NOT NULL, last TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
         """)
+
+    def setting(self, key, default=None):
+        row = self.db.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
+        return json.loads(row["value"]) if row else default
+
+    def set_setting(self, key, value):
+        with self.db:
+            self.db.execute("INSERT OR REPLACE INTO settings VALUES(?,?)", (key, json.dumps(value)))
+
+    def visit(self, url, title):
+        with self.db:
+            self.db.execute("""INSERT INTO history VALUES(?,?,1,?) ON CONFLICT(url) DO UPDATE
+                SET title=excluded.title, visits=visits+1, last=excluded.last""",
+                            (url, title, datetime.now(timezone.utc).isoformat()))
+
+    def retitle(self, url, title):
+        with self.db:
+            self.db.execute("UPDATE history SET title=? WHERE url=?", (title, url))
+
+    def history(self, text="", limit=500):
+        words = text.split()
+        where = " AND ".join(["instr(lower(url || ' ' || title), ?)"] * len(words)) or "1"
+        return self.db.execute(f"SELECT * FROM history WHERE {where} ORDER BY last DESC LIMIT ?",
+                               [word.lower() for word in words] + [limit]).fetchall()
+
+    def forget(self, urls=None):
+        with self.db:
+            if urls is None:
+                self.db.execute("DELETE FROM history")
+            else:
+                self.db.executemany("DELETE FROM history WHERE url=?", [(url,) for url in urls])
 
     def bookmarks(self):
         return self.db.execute("SELECT url, title FROM bookmarks ORDER BY title, url").fetchall()

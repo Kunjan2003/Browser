@@ -11,17 +11,7 @@ from media import kind_of
 LISTS = {"EasyList (ads)": "https://easylist.to/easylist/easylist.txt",
          "EasyPrivacy (trackers)": "https://easylist.to/easylist/easyprivacy.txt",
          "IndianList (Indian sites)": "https://easylist-downloads.adblockplus.org/indianlist.txt"}
-STARTER = """
-doubleclick.net googlesyndication.com googleadservices.com google-analytics.com googletagservices.com
-adservice.google.com scorecardresearch.com quantserve.com quantcount.com criteo.com criteo.net
-taboola.com outbrain.com adnxs.com rubiconproject.com pubmatic.com openx.net casalemedia.com
-amazon-adsystem.com adsrvr.org adform.net smartadserver.com moatads.com bidswitch.net 3lift.com
-sharethrough.com media.net zedo.com popads.net propellerads.com adroll.com bluekai.com demdex.net
-everesttech.net krxd.net rlcdn.com crwdcntrl.net mathtag.com agkn.com tapad.com id5-sync.com
-hotjar.com mouseflow.com fullstory.com clarity.ms mixpanel.com amplitude.com segment.io
-chartbeat.com chartbeat.net parsely.com mc.yandex.ru analytics.tiktok.com
-px.ads.linkedin.com ads-twitter.com analytics.twitter.com bat.bing.com
-""".split()
+STARTER = (Path(__file__).resolve().parent / "assets" / "blocked.txt").read_text("utf-8").split()
 Kind = QWebEngineUrlRequestInfo.ResourceType
 KINDS = {Kind.ResourceTypeSubFrame: "sub_frame", Kind.ResourceTypeStylesheet: "stylesheet",
          Kind.ResourceTypeScript: "script", Kind.ResourceTypeImage: "image", Kind.ResourceTypeFontResource: "font",

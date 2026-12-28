@@ -29,97 +29,16 @@ from version import VERSION
 
 ROOT = Path(__file__).resolve().parent
 WORLD = QWebEngineScript.ScriptWorldId.ApplicationWorld  # page scripts cannot see or change this world
-COLOURS = ("🔵", "🟢", "🟠", "🟣", "🔴", "🟡")
+COLOURS = json.loads((ROOT / "assets" / "home.json").read_text("utf-8"))["groups"]
 # A page has one channel to the browser, so its scripts share it through this promise, whichever runs first.
 SHARED = """window.traceleafBridge ||= (() => { let done; const bridge = new Promise(r => done = r); bridge.done = done; return bridge; })();
 """
-WATCH = SHARED + """if (window.qt && qt.webChannelTransport) new QWebChannel(qt.webChannelTransport, channel => {
-  traceleafBridge.done(channel);
-  // Hide ad boxes: this site's rules at once, then general rules for the class names and ids actually in use.
-  const started = then => {  // this script can run before the page has its first element
-    if (document.documentElement) return then();
-    new MutationObserver((_, watch) => { if (document.documentElement) { watch.disconnect(); then(); } }).observe(document, {childList: true});
-  };
-  channel.objects.logins.adRules(location.href, answer => started(() => {
-    const rules = JSON.parse(answer);
-    if (!rules) return;
-    const style = document.createElement("style"), seen = new Set();
-    (document.head || document.documentElement).append(style);
-    // One rule each, so a selector this engine does not know cannot cancel the others.
-    const hide = list => { for (const selector of list) try { style.sheet.insertRule(selector + "{display:none!important}") } catch {} };
-    hide(rules.hide);
-    if (rules.generichide) return;
-    let waiting = 0;
-    const scan = () => {
-      waiting = 0;
-      const classes = [], ids = [];
-      for (const e of document.querySelectorAll("[class],[id]")) {
-        if (e.id && !seen.has("#" + e.id)) { seen.add("#" + e.id); ids.push(e.id); }
-        for (const name of e.classList) if (!seen.has("." + name)) { seen.add("." + name); classes.push(name); }
-      }
-      if (classes.length || ids.length)
-        channel.objects.logins.adBoxes(location.href, JSON.stringify([classes, ids]), found => hide(JSON.parse(found)));
-    };
-    new MutationObserver(() => { waiting ||= setTimeout(scan, 100); }).observe(document, {subtree: true, childList: true});
-    scan();
-  }));
-  let last = "";
-  const report = () => {
-    const secrets = [...document.querySelectorAll("input[type=password]")].filter(e => e.value);
-    if (!secrets.length || new Set(secrets.map(e => e.value)).size !== 1) return;
-    const names = [...document.querySelectorAll("input")].filter(e => ["text", "email", "tel"].includes(e.type) && e.value
-      && (e.compareDocumentPosition(secrets[0]) & Node.DOCUMENT_POSITION_FOLLOWING));
-    const user = names.length ? names[names.length - 1].value : "", key = JSON.stringify([user, secrets[0].value]);
-    if (key !== last) { last = key; channel.objects.logins.entered(location.origin, user, secrets[0].value); }
-  };
-  addEventListener("submit", report, true);
-  addEventListener("click", e => e.target.closest?.("button,input[type=submit],[role=button]") && report(), true);
-  addEventListener("keydown", e => e.key === "Enter" && e.target.type === "password" && report(), true);
-});"""
-VIDEOS = SHARED + """(() => {
-  // Only the main page can reach the browser, so a frame passes its news up to it.
-  let send = info => top.postMessage({traceleafVideo: info}, "*");
-  const alone = window === top && document.contentType.startsWith("video/");
-  const broken = video => Boolean(video.error) || video.networkState === 3;
-  const tell = video => {
-    if (!(video instanceof HTMLVideoElement)) return;
-    const name = s => s.getAttribute("label") || s.getAttribute("res") || s.getAttribute("size") || "";
-    const listed = [...video.querySelectorAll("source")].map(s => [name(s), s.src]);
-    send({failed: broken(video), alone, muted: video.muted || !video.volume, time: video.currentTime || 0, page: location.href,
-      length: Number.isFinite(video.duration) ? video.duration : 0, wide: video.clientWidth >= 240 && video.clientHeight >= 130,
-      gesture: navigator.userActivation.hasBeenActive, sources: listed.length ? listed : video.currentSrc ? [["", video.currentSrc]] : []});
-  };
-  const listen = () => {
-    addEventListener("playing", e => tell(e.target), true);
-    addEventListener("volumechange", e => e.target.paused === false && tell(e.target), true);
-    addEventListener("error", e => tell(e.target.tagName === "SOURCE" ? e.target.parentElement : e.target), true);
-    // A video this engine cannot decode fails before anyone presses play, so notice the press itself.
-    addEventListener("play", e => e.target instanceof HTMLVideoElement && broken(e.target) && tell(e.target), true);
-    addEventListener("click", e => { for (const video of document.querySelectorAll("video")) {
-      const box = video.getBoundingClientRect();
-      if (broken(video) && e.clientX >= box.left && e.clientX <= box.right && e.clientY >= box.top && e.clientY <= box.bottom) return tell(video);
-    } }, true);
-    for (const video of document.querySelectorAll("video")) if (broken(video) || !video.paused && video.readyState > 2) tell(video);
-  };
-  if (window !== top) return listen();
-  traceleafBridge.then(channel => {
-    send = info => channel.objects.logins.video(JSON.stringify(info));
-    addEventListener("message", e => {
-      const info = e.data?.traceleafVideo;
-      if (info && e.source !== window) send({...info, alone: false, gesture: navigator.userActivation.hasBeenActive});
-    });
-    listen();
-  });
-})();"""
-FILL = """(() => { const [user, secret] = %s, set = (e, v) => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(e, v);
-    for (const name of ["input", "change"]) e.dispatchEvent(new Event(name, {bubbles: true})); };
-  const box = [...document.querySelectorAll("input[type=password]")].find(e => e.offsetParent && !e.disabled);
-  const names = [...document.querySelectorAll("input")].filter(e => ["text", "email", "tel"].includes(e.type) && e.offsetParent
-    && !e.disabled && (!box || (e.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING)));
-  if (user && names.length) set(names[names.length - 1], user);
-  if (box) set(box, secret);
-  return Boolean(box || names.length); })()"""
+CHANNEL = SHARED + "if (window.qt && qt.webChannelTransport) new QWebChannel(qt.webChannelTransport, traceleafBridge.done);\n"
+
+
+def page_script(name):
+    """A script that the Android app uses too."""
+    return (ROOT / "assets" / name).read_text("utf-8")
 
 
 def resource(name):
@@ -174,7 +93,7 @@ class Extras:
     def setup_scripts(self):
         script = QWebEngineScript()
         script.setName("traceleaf-logins")
-        script.setSourceCode(resource(":/qtwebchannel/qwebchannel.js") + "\n" + WATCH)
+        script.setSourceCode(resource(":/qtwebchannel/qwebchannel.js") + "\n" + CHANNEL + page_script("logins.js"))
         script.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentCreation)
         script.setWorldId(WORLD)
         self.profile.scripts().insert(script)
@@ -182,7 +101,7 @@ class Extras:
         script.setName("traceleaf-videos")
         script.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentReady)
         script.setWorldId(WORLD)
-        script.setSourceCode(VIDEOS)
+        script.setSourceCode(SHARED + page_script("videos.js"))
         script.setRunsOnSubFrames(True)
         self.profile.scripts().insert(script)
 
@@ -284,7 +203,7 @@ class Extras:
             chosen = found[names.index(name)]
         # The page may have changed while a dialog was open.
         if origin_of(view.url().toString()) == origin:
-            view.page().runJavaScript(FILL % json.dumps(chosen[1:]), WORLD.value, lambda ok: self.statusBar().showMessage(
+            view.page().runJavaScript(page_script("fill.js").replace("%s", json.dumps(chosen[1:])), WORLD.value, lambda ok: self.statusBar().showMessage(
                 "Login filled." if ok else "There is no login form on this page.", 4000))
 
     def show_passwords(self):
@@ -1004,7 +923,7 @@ class AIPanel(QDockWidget):
             view.setUrl(QUrl(step["url"]))
             acted("ok")
         else:
-            view.page().runJavaScript(ai.ACT % json.dumps(step), WORLD.value, acted)
+            view.page().runJavaScript(ai.ACT.replace("%s", json.dumps(step), 1), WORLD.value, acted)
 
     def settle(self, run, tries=0):
         if run != self.run or self.task is None:

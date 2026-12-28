@@ -29,7 +29,6 @@ import vault
 from browser import HOME, Browser
 from extras import AISettings, ExtensionsDialog, PasswordsDialog, SyncDialog, UnlockDialog
 from journal import Journal
-from search import ENGINES
 from test_browser import app, js, until
 from transfer import read_bookmarks, write_bookmarks
 
@@ -250,11 +249,6 @@ class DataTests(Base):
         self.assertEqual(len(journal.bookmarks()), 1)
         self.assertEqual(len(journal.steps()), 1)
         self.assertEqual(journal.history(), [])
-
-    def test_android_uses_the_same_lists(self):
-        folder = Path(__file__).resolve().parent.parent / "android/app/src/main/assets"
-        self.assertEqual(json.loads((folder / "engines.json").read_text("utf-8")), [list(engine) for engine in ENGINES])
-        self.assertEqual((folder / "blocked.txt").read_text("utf-8").split(), blocker.STARTER)
 
     def test_updates(self):
         digest = hashlib.sha256(INSTALLER).hexdigest()

@@ -8,45 +8,13 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timezone
 from email.utils import parsedate_to_datetime
 from html import unescape
+from pathlib import Path
 import re
 
-BBC, HINDU = "https://feeds.bbci.co.uk/", "https://www.thehindu.com/"
-FEEDS = {
-    "Top": [("BBC News", BBC + "news/rss.xml"), ("The Hindu", HINDU + "news/feeder/default.rss")],
-    "India": [("The Hindu", HINDU + "news/national/feeder/default.rss"), ("BBC News", BBC + "news/world/asia/india/rss.xml")],
-    "Technology": [("BBC News", BBC + "news/technology/rss.xml"), ("The Hindu", HINDU + "sci-tech/technology/feeder/default.rss")],
-    "Business": [("BBC News", BBC + "news/business/rss.xml"), ("The Hindu", HINDU + "business/feeder/default.rss")],
-    "Sport": [("BBC Sport", BBC + "sport/rss.xml"), ("The Hindu", HINDU + "sport/feeder/default.rss")],
-    "Science": [("BBC News", BBC + "news/science_and_environment/rss.xml"), ("The Hindu", HINDU + "sci-tech/science/feeder/default.rss")],
-    "Entertainment": [("BBC News", BBC + "news/entertainment_and_arts/rss.xml"), ("The Hindu", HINDU + "entertainment/feeder/default.rss")],
-}
-SHORTCUTS = [["YouTube", "https://www.youtube.com/"], ["Gmail", "https://mail.google.com/"], ["WhatsApp", "https://web.whatsapp.com/"],
-             ["Maps", "https://www.google.com/maps"], ["Wikipedia", "https://www.wikipedia.org/"], ["ChatGPT", "https://chatgpt.com/"],
-             ["Amazon", "https://www.amazon.in/"], ["GitHub", "https://github.com/"]]
-EXPLORE = [
-    ["🔭", "Picture of the day from space", "NASA's daily photo, explained by an astronomer", "https://apod.nasa.gov/apod/astropix.html"],
-    ["🎲", "A random Wikipedia article", "Learn something you did not plan to", "https://en.wikipedia.org/wiki/Special:Random"],
-    ["📅", "On this day", "What happened today in history", "https://en.wikipedia.org/wiki/Special:MyPage"],
-    ["🌍", "Google Earth", "Fly anywhere on the planet", "https://earth.google.com/web/"],
-    ["🎨", "Google Arts & Culture", "Walk through museums from home", "https://artsandculture.google.com/"],
-    ["📻", "Radio Garden", "Spin a globe and hear live radio", "https://radio.garden/"],
-    ["📚", "Project Gutenberg", "Thousands of free classic books", "https://www.gutenberg.org/"],
-    ["🧮", "Khan Academy", "Free lessons in maths, science and more", "https://www.khanacademy.org/"],
-    ["🧪", "PhET simulations", "Play with physics and chemistry", "https://phet.colorado.edu/"],
-    ["♟️", "Lichess", "Free chess with no ads", "https://lichess.org/"],
-    ["📈", "Our World in Data", "Big questions answered with charts", "https://ourworldindata.org/"],
-    ["🗺️", "OpenStreetMap", "The map that anyone can edit", "https://www.openstreetmap.org/"],
-    ["💻", "freeCodeCamp", "Learn to code for free", "https://www.freecodecamp.org/"],
-    ["🌦️", "Windy", "Live wind, rain and storm maps", "https://www.windy.com/"],
-    ["🎬", "Internet Archive", "Old films, games, music and websites", "https://archive.org/"],
-    ["🎓", "NPTEL", "Free courses from the IITs", "https://nptel.ac.in/"],
-    ["🧠", "Quick, Draw!", "Can a computer guess your doodle?", "https://quickdraw.withgoogle.com/"],
-    ["🚀", "Hacker News", "What programmers are reading today", "https://news.ycombinator.com/"],
-]
+SHARED = json.loads((Path(__file__).resolve().parent / "assets" / "home.json").read_text("utf-8"))  # the Android app reads it too
+FEEDS, SHORTCUTS, EXPLORE, TIPS = SHARED["feeds"], SHARED["shortcuts"], SHARED["explore"], SHARED["tips"]
+SKY = {int(code): look for code, look in SHARED["sky"].items()}
 MEDIA = "{http://search.yahoo.com/mrss/}"
-SKY = {0: ("☀️", "Clear"), 1: ("🌤️", "Mostly clear"), 2: ("⛅", "Partly cloudy"), 3: ("☁️", "Cloudy"), 45: ("🌫️", "Fog"), 48: ("🌫️", "Fog"),
-       **dict.fromkeys((51, 53, 55, 56, 57), ("🌦️", "Drizzle")), **dict.fromkeys((61, 63, 65, 66, 67, 80, 81, 82), ("🌧️", "Rain")),
-       **dict.fromkeys((71, 73, 75, 77, 85, 86), ("🌨️", "Snow")), **dict.fromkeys((95, 96, 99), ("⛈️", "Thunderstorm"))}
 
 
 def explore(day=None):

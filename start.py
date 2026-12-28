@@ -11,12 +11,6 @@ import home
 import jobs
 from search import site_url
 
-TIPS = [["🔑", "Bring your passwords", "Import them from Chrome, Edge or Firefox", "passwords"],
-        ["⭐", "Import bookmarks", "Use the file your old browser exports", "bookmarks"],
-        ["🤖", "Ask AI about a page", "Summaries, answers and guided tasks", "ai"],
-        ["🔄", "Sync your computers", "Through your own cloud folder, encrypted", "sync"]]
-
-
 class StartPage:
     """Mixed into the main window."""
 
@@ -37,7 +31,7 @@ class StartPage:
             data |= {
                 "shortcuts": [[name, url, self.icon_data(QUrl(url).host())] for name, url in self.pref("shortcuts", home.SHORTCUTS)],
                 "recent": [[row["title"] or row["url"], row["url"], self.icon_data(QUrl(row["url"]).host())] for row in self.recent_sites()],
-                "explore": home.explore(), "tips": TIPS, "topics": list(home.FEEDS), "topic": topic, "weather": self.pref("weather"),
+                "explore": home.explore(), "tips": home.TIPS, "topics": list(home.FEEDS), "topic": topic, "weather": self.pref("weather"),
                 "news": saved.get("items", []) if show else None, "note": "" if saved else waiting}
             if self.services and show and topic not in self.fetching and time.time() - max(saved.get("at", 0), self.failed.get(topic, 0)) > 1800:
                 self.fetch_news(topic)

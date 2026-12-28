@@ -1,6 +1,6 @@
 # Traceleaf
 
-A desktop web browser for people who need to show how they reached a result. Browse with tabs, history, private windows, split view, tracker blocking and 27 built-in search engines. Capture a sequence of visible pages with notes, then export a self-contained QA report.
+A web browser for Windows and Android for people who need to show how they reached a result. Browse with tabs, history, private windows, split view, tracker blocking and 27 built-in search engines. Capture a sequence of visible pages with notes, then export a self-contained QA report.
 
 ## Install
 
@@ -54,7 +54,13 @@ All of these are in the **☰** menu.
 - **Extensions:** add Manifest V3 extensions from a folder or ZIP. Many Chrome extensions rely on features this engine lacks.
 - **Updates:** checked daily. The installer is run only after you agree and only if its published checksum matches.
 
-The Android app in `android/` has tabs, the same search engines, bookmarks, history, tracker blocking and downloads. It does not sync with the desktop app yet.
+## Android
+
+The Android app has the same home page, search engines, video player, passwords, ad blocking, AI assistant, sync, tab groups, split view, reading mode, private tabs, evidence trail and settings. Both apps read the same files in `assets/` for the home page, page scripts, search engines and icons, so a change there reaches both.
+
+To keep a phone and a computer in step, turn on sync on the computer with a cloud folder such as Google Drive. On the phone, choose **⋮ → Sync → Use the sync file from another device**, pick `traceleaf-sync.json` from that folder and enter the same sync password.
+
+A few things differ because Android's web engine does not offer them: extensions, developer tools, passkeys and screen sharing are Windows only. Private tabs need a recent Android System WebView. The dark pages setting applies to tabs opened after you change it. Update checks open the download page instead of installing.
 
 ## Controls
 
@@ -82,17 +88,17 @@ The Android app in `android/` has tabs, the same search engines, bookmarks, hist
 
 On Windows, run `.venv\Scripts\python.exe -m unittest discover -s tests -v`. On Linux, run `.venv/bin/python -m unittest discover -s tests -v`. For a headless Linux run, prefix the command with `QT_QPA_PLATFORM=offscreen`.
 
-Tests create a temporary profile and journal, load the practice app and a loopback HTTP server in the real Qt WebEngine, operate native controls, and validate the resulting exports and downloads. The suite requires no external website. A Windows GitHub Actions workflow is included.
+Tests create a temporary profile and journal, load the practice app and a loopback HTTP server in the real Qt WebEngine, operate native controls, and validate the resulting exports and downloads. The suite requires no external website. GitHub Actions runs it on Windows. `tests/test_android_core.py` runs the Android app's Java code beside the Python code and compares the answers; it needs a JDK and an `org.json` jar (`ORG_JSON_JAR`). `android/try_app.py` drives the real Android app on an emulator against dummy pages, a dummy AI service, dummy videos and a sync file that the desktop code reads and changes.
 
 ## Design and maintenance
 
 The interface uses the familiar [Firefox bookmark star](https://support.mozilla.org/en-US/kb/bookmarks-firefox) and the tabbed browsing model illustrated by the [Qt Simple Browser](https://doc.qt.io/qtforpython-6/examples/example_webenginewidgets_simplebrowser.html). Traceleaf adds a local evidence trail for manual QA. There is no account service or cloud upload.
 
-The renderer and network stack come from Qt WebEngine. This is an early desktop release. Dependency updates and security patches must be installed by the maintainer or user. Re-test after changing the version in requirements.txt. `version.py` holds the version; pushing a matching tag such as `v0.3.0` builds and publishes the installer and APK. Reading mode uses Mozilla Readability (Apache 2.0, in `vendor/`).
+The renderer and network stack come from Qt WebEngine. This is an early desktop release. The Android app uses the phone's own System WebView. Dependency updates and security patches must be installed by the maintainer or user. Re-test after changing the version in requirements.txt. `version.py` holds the version; pushing a matching tag such as `v0.3.0` builds and publishes the installer and APK. Reading mode uses Mozilla Readability (Apache 2.0, in `vendor/`).
 
 ## Known limits
 
 - The web engine in the PySide6 wheels has no H.264 or AAC support. The built-in player covers most of those videos, but some sites refuse to start at all, and video calls that need H.264 do not work.
 - There is no DRM (Widevine) module, so paid streaming services will not play protected video.
 - Google may refuse sign-in from browsers built on an embedded engine.
-- Pages that hit these limits can be opened with **☰ → More → Open this page in your other browser**. The Android app uses Android's own engine, which plays H.264 video.
+- Pages that hit these limits can be opened with **☰ → More → Open this page in your other browser**.

@@ -28,6 +28,7 @@ PAGES = {
     "article": "<nav>Site menu links</nav><article><h1>Mango harvest breaks record</h1><p class=byline>By Asha Dummy</p>" + "<p>Farmers in the dummy valley picked more mangoes this year than ever before, and the packing sheds stayed open all night to keep up with them.</p>" * 8 + "</article>",
     "video": "<video id=v src=/clip.mp4 style='width:100%;height:220px'></video><button onclick='v.play()'>Play it</button>",
     "stream": "<button onclick=\"fetch('/master.m3u8').then(() => document.getElementById('s').textContent = 'Stream asked for')\">Start stream</button><p id=s></p>",
+    "files": "<a href=/dummy-report.csv>Get report</a><p><button onclick=\"const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['made here'], {type: 'text/plain'})); a.download = 'made.txt'; a.click()\">Make file</button>",
     "shop": "<input id=words aria-label='Search the shop'><button onclick=\"document.getElementById('r').textContent = 'Results for ' + words.value\">Find</button><p id=r></p>",
 }
 
@@ -52,6 +53,8 @@ class Site(BaseHTTPRequestHandler):
                 start, end = int(asked[1]), int(asked[2] or len(data) - 1)
                 return self.reply(data[start:end + 1], kind, 206, [("Content-Range", f"bytes {start}-{end}/{len(data)}")])
             return self.reply(data, kind)
+        if name == "dummy-report.csv":
+            return self.reply(b"name,amount\nmango,3\n", "text/csv", extra=[("Content-Disposition", "attachment; filename=dummy-report.csv")])
         if name == "ads/tracker.js":
             return self.reply(b"document.getElementById('t').textContent = 'TRACKER RAN'", "text/javascript")
         body = PAGES.get(name, f"<h1>Dummy page {name}</h1><script>document.write('<p>script ran</p>')</script>")
@@ -192,7 +195,8 @@ print(adb("install", "-r", "-g", "android/app/build/outputs/apk/debug/app-debug.
 adb("shell", "settings", "put", "secure", "immersive_mode_confirmations", "confirmed")
 adb("shell", "settings", "put", "global", "hide_error_dialogs", "1")
 adb("reverse", "tcp:8099", "tcp:8099")
-print(re.findall(r"Current WebView package.*", adb("shell", "dumpsys", "webviewupdate")))
+engine = re.findall(r"Current WebView package.*?, ([\d.]+)\)", adb("shell", "dumpsys", "webviewupdate"))[0]
+print("web engine", engine)
 adb("shell", f"run-as {APP} sh -c 'mkdir -p files/filters && echo \"! dummy list\" > files/filters/9.txt && echo \"/ads/tracker.js\" >> files/filters/9.txt && echo \"##.dummy-ad\" >> files/filters/9.txt'")
 
 print("== Home page")
@@ -230,6 +234,32 @@ if "Dummy page first" not in found:
     stop("Split view does not show both pages", found)
 shot("split")
 menu("Close split")
+
+tap("Tabs")
+tap("Options for second")
+tap("New group")
+tap("Group name")
+write("Fruit")
+back()
+tap("OK")
+tap("Tabs")
+wait("Fruit (1)")
+back()
+
+print("== Downloads")
+view("/files")
+tap("Get report")
+tap("Download")
+time.sleep(4)
+tap("Make file")
+tap("Download")
+time.sleep(4)
+menu("Downloads")
+found = wait("dummy-report.csv")
+wait("Complete")
+back()
+if "mango,3" not in adb("shell", "cat", "/sdcard/Download/dummy-report.csv") or "made here" not in adb("shell", "cat /sdcard/Download/*.txt"):
+    stop("The downloads are not right: " + adb("shell", "ls", "/sdcard/Download"))
 
 print("== Ad blocking")
 view("/ads")
@@ -316,7 +346,14 @@ tap("Play it")
 time.sleep(6)
 if len(shot("player").resize((60, 130)).getcolors(10000)) < 60:
     stop("The player shows no picture")
-tap("Back to page", seconds=60)
+tap("Pop out", seconds=60)
+time.sleep(3)
+popped = "pinned" in adb("shell", "dumpsys", "activity", "activities").lower()
+found = wait("Play it")  # the page is usable again beside the small window
+print("popped out:", popped)
+shot("popout")
+if not popped:
+    stop("The player did not pop out", found)
 view("/stream")
 tap("Start stream")
 wait("Stream asked for")
@@ -393,11 +430,19 @@ with zipfile.ZipFile(FILES / "trail.zip") as report:
 
 print("== Private tab")
 menu("Private tab")
+time.sleep(3)
 found = screen()
-print("private tabs:", "Private window" in wait("tab") if "Private window" in found else "not offered by this emulator's web engine")
 if "Private window" in found:
+    view("/first")
+    print("ok: private tab opened")
+    tap("Tabs")
     shot("private")
+    tap("Close Private tab")
     back()
+elif int(re.search(r"\d+", engine)[0]) > 125:
+    stop("Private tabs should work here", found)
+else:
+    print("private tabs: not offered by this emulator's old web engine")
 
 print("== Tabs and the chosen engine survive a restart")
 view("/first")

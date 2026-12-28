@@ -48,15 +48,16 @@ def make(path, height, seconds=20, **options):
         out.mux(video.encode())
 
 
-def wait(check, seconds=15):
+def wait(check, seconds=15, state=None):
     """Like until, but with the normal event loop, which video needs."""
     loop, ticks = QEventLoop(), QTimer(interval=30)
     ticks.timeout.connect(lambda: check() and loop.quit())
     QTimer.singleShot(seconds * 1000, loop, loop.quit)
     ticks.start()
     loop.exec()
+    ticks.stop()  # a failed test keeps this timer alive, and it must not touch a window that is gone
     if not check():
-        raise AssertionError("Timed out")
+        raise AssertionError("Timed out: " + (state() if state else ""))
 
 
 def pause(ms):
@@ -172,7 +173,9 @@ class VideoTests(unittest.TestCase):
         self.visit(win, "/file", "File page")
         self.click(win, 5, 500)
         js(win.view(), "document.querySelector('video').play().catch(()=>0);1")
-        wait(lambda: win.player and win.player.isVisible() and win.player.engine.position() > 500)
+        wait(lambda: win.player and win.player.isVisible() and win.player.engine.position() > 500, state=lambda: str((win.seen, js(win.view(), "JSON.stringify([navigator.userActivation.hasBeenActive, "
+             "document.querySelector('video').error?.code, document.querySelector('video').networkState, document.querySelector('video').paused])"), win.statusBar().text(),
+             win.player and (win.player.engine.position(), win.player.engine.errorString(), str(win.player.engine.mediaStatus())))))
         player = win.player
         self.assertFalse(win.split.isVisible())
         self.assertEqual([quality.label for quality in player.video.qualities], ["720p", "360p"])

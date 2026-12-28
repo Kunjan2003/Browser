@@ -143,6 +143,9 @@ public class PlayerActivity extends Activity {
         }
     }
 
+    /** Play and pause buttons on headphones and keyboards. */
+    @Override public boolean dispatchKeyEvent(android.view.KeyEvent event) { return view.dispatchMediaKeyEvent(event) || super.dispatchKeyEvent(event); }
+
     private String[] labels(String before) {
         String[] labels = new String[media.video.qualities.size()];
         for (int i = 0; i < labels.length; i++) labels[i] = before + media.video.qualities.get(i).label;

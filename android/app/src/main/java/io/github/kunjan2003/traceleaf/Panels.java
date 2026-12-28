@@ -128,7 +128,7 @@ final class Panels {
             Sheet sheet = new Sheet(app, "Passwords");
             List<String[]> rows;
             try { rows = store.vault.logins(null); } catch (JSONException error) { return; }
-            sheet.note(rows.isEmpty() ? "No saved logins yet. They are offered when you sign in to a site, or import them below." : rows.size() + " saved logins, encrypted on this phone.");
+            sheet.note(rows.isEmpty() ? "No saved logins yet. They are offered when you sign in to a site, or import them below." : (rows.size() == 1 ? "1 saved login" : rows.size() + " saved logins") + ", encrypted on this phone.");
             for (String[] row : rows) sheet.row("key", Filters.host(row[0]), row[1].isEmpty() ? "(no user name)" : row[1], true, () -> login(sheet, row));
             sheet.button("Import CSV", () -> app.openFile("*/*", place -> read(place, text -> {
                 int added = store.vault.importCsv(text);

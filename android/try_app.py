@@ -141,6 +141,12 @@ def back():
     time.sleep(0.7)
 
 
+def pause():
+    """Controls stay on screen while a video is paused."""
+    adb("shell", "input", "keyevent", "127")
+    time.sleep(1)
+
+
 def menu(item):
     tap("Menu")
     tap(item)
@@ -189,6 +195,7 @@ for height in (720, 360):
 threading.Thread(target=ThreadingHTTPServer(("", 8099), Site).serve_forever, daemon=True).start()
 
 print(adb("install", "-r", "-g", "android/app/build/outputs/apk/debug/app-debug.apk"))
+adb("shell", "settings", "put", "secure", "immersive_mode_confirmations", "confirmed")
 adb("reverse", "tcp:8099", "tcp:8099")
 print(re.findall(r"Current WebView package.*", adb("shell", "dumpsys", "webviewupdate")))
 adb("shell", f"run-as {APP} sh -c 'mkdir -p files/filters && echo \"! dummy list\" > files/filters/9.txt && echo \"/ads/tracker.js\" >> files/filters/9.txt && echo \"##.dummy-ad\" >> files/filters/9.txt'")
@@ -256,7 +263,7 @@ back()
 tap("Create")
 time.sleep(8)
 menu("Passwords")
-wait("1 saved logins")
+wait("1 saved login,")
 shot("passwords")
 back()
 view("/login")
@@ -311,24 +318,23 @@ tap("Close AI assistant")
 print("== Video player")
 view("/video")
 tap("Play it")
-wait("Back to page")
-time.sleep(4)
-colours = shot("player").resize((60, 130)).getcolors(10000)
-if len(colours) < 60:
+time.sleep(6)
+if len(shot("player").resize((60, 130)).getcolors(10000)) < 60:
     stop("The player shows no picture")
-adb("shell", "input", "tap", "540", "1200")
+pause()
 tap("Back to page")
 view("/stream")
 tap("Start stream")
 wait("Stream asked for")
 tap("Play in Traceleaf player")
-wait("Quality 720p")
-adb("shell", "input", "tap", "540", "1200")
-tap("Quality 720p", seconds=60)
+time.sleep(5)
+pause()
+tap("Quality 720p")
 tap("360p")
+time.sleep(4)
+pause()
 wait("Quality 360p")
-adb("shell", "input", "tap", "540", "1200")
-tap("Download", seconds=60)
+tap("Download")
 tap("Download 360p")
 logged("Saved stream 360p.mp4", 120)
 adb("pull", "/sdcard/Download/stream 360p.mp4", str(FILES / "saved.mp4"))

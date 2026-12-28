@@ -28,7 +28,7 @@ PAGES = {
     "article": "<nav>Site menu links</nav><article><h1>Mango harvest breaks record</h1><p class=byline>By Asha Dummy</p>" + "<p>Farmers in the dummy valley picked more mangoes this year than ever before, and the packing sheds stayed open all night to keep up with them.</p>" * 8 + "</article>",
     "video": "<video id=v src=/clip.mp4 style='width:100%;height:220px'></video><button onclick='v.play()'>Play it</button>",
     "stream": "<button onclick=\"fetch('/master.m3u8').then(() => document.getElementById('s').textContent = 'Stream asked for')\">Start stream</button><p id=s></p>",
-    "files": "<a href=/dummy-report.csv>Get report</a><p><button onclick=\"const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['made here'], {type: 'text/plain'})); a.download = 'made.txt'; a.click()\">Make file</button>",
+    "files": "<a href=/dummy-report.csv>Get report</a><p><button onclick=\"const a = document.createElement('a'); a.href = window.URL.createObjectURL(new Blob(['made here'], {type: 'text/plain'})); a.download = 'made.txt'; a.click()\">Make file</button>",
     "shop": "<input id=words aria-label='Search the shop'><button onclick=\"document.getElementById('r').textContent = 'Results for ' + words.value\">Find</button><p id=r></p>",
 }
 

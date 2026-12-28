@@ -88,7 +88,12 @@ def adb(*args, binary=False):
 def screen():
     adb("shell", "rm", "-f", "/sdcard/ui.xml")
     adb("shell", "uiautomator", "dump", "/sdcard/ui.xml")
-    return adb("shell", "cat", "/sdcard/ui.xml")
+    found = adb("shell", "cat", "/sdcard/ui.xml")
+    if "t responding" in found and "Traceleaf" not in found:  # the slow emulator's own home screen
+        at = place(found, "Wait", "text")
+        if at:
+            adb("shell", "input", "tap", *map(str, at))
+    return found
 
 
 def stop(why, found=""):

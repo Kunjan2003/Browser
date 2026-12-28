@@ -156,6 +156,10 @@ public class PlayerActivity extends Activity {
         new AlertDialog.Builder(this).setTitle("Quality").setSingleChoiceItems(labels(""), media.video.qualities.indexOf(quality), (dialog, which) -> {
             dialog.dismiss();
             Streams.Quality chosen = media.video.qualities.get(which);
+            // A fresh surface: some decoders do not stretch a smaller picture over the surface of a larger one.
+            View surface = view.getVideoSurfaceView();
+            surface.setVisibility(View.GONE);
+            surface.post(() -> surface.setVisibility(View.VISIBLE));
             if (chosen.height > 0) Store.get(this).prefs.edit().putInt("height", chosen.height).apply();
             play(chosen, player.getPlaybackState() == Player.STATE_ENDED ? 0 : player.getCurrentPosition());
         }).show();

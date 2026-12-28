@@ -61,6 +61,12 @@ jobs:
           }
           "Window title: $title"
           if ($title -notlike 'Home*') { throw 'The installed app did not open its start page' }
+          python -c "import sys; sys.path[:0] = ['tests', '.']; import test_video; test_video.make('clip.mp4', 720)"
+          $clip = (Get-Item clip.mp4).FullName
+          Start-Process C:\TraceleafTest\Traceleaf.exe "--check-player `"$clip`" C:\player.json" -Wait
+          $player = Get-Content C:\player.json | ConvertFrom-Json
+          "Player check: $($player.frames) frames, $($player.height)p, saved $($player.saved)"
+          if ($player.frames -lt 10 -or $player.height -ne 720 -or -not $player.saved) { throw 'The installed app cannot play video' }
           $app.CloseMainWindow() | Out-Null
           if (-not $app.WaitForExit(30000)) { throw 'The app did not close' }
           "Exit code: $($app.ExitCode)"

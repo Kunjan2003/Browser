@@ -45,6 +45,7 @@ Add any other engine in **☰ → Settings** with its address and `%s` where the
 All of these are in the **☰** menu.
 
 - **Home page:** search, your own shortcuts, recent sites, daily picks to explore, news from BBC and The Hindu, and weather for a city you choose. News and weather are fetched only while they are switched on. Private windows show none of it.
+- **Video player:** when you play a video on a site, it opens in the built-in player with quality, speed, pop-out and download. It also plays H.264 video, which the web engine here cannot. Switch it off in Settings, or press Esc to return to the page. Live, encrypted and DRM videos cannot be saved, and YouTube and paid streaming services keep their own players.
 - **Passwords:** logins are encrypted with AES-256-GCM under a master password that is never stored and cannot be recovered. Logins are offered only to the exact site they were saved on, and only filled when you press Ctrl+Shift+L. Import a CSV exported from Chrome, Edge or Firefox.
 - **Ad blocking:** EasyList, EasyPrivacy and IndianList, refreshed every four days. Switch it off for one site from the menu.
 - **Sync:** choose a folder that OneDrive, Google Drive or Dropbox already copies between computers. Bookmarks, logins, search engines and open tabs go into one encrypted file. History is not synced.
@@ -91,7 +92,7 @@ The renderer and network stack come from Qt WebEngine. This is an early desktop 
 
 ## Known limits
 
-- The PySide6 wheels ship without the H.264 and AAC codecs, so videos that exist only in those formats do not play. VP9 and AV1 video works. Supporting them needs a custom Qt WebEngine build and codec licences.
+- The web engine in the PySide6 wheels has no H.264 or AAC support. The built-in player covers most of those videos, but some sites refuse to start at all, and video calls that need H.264 do not work.
 - There is no DRM (Widevine) module, so paid streaming services will not play protected video.
 - Google may refuse sign-in from browsers built on an embedded engine.
 - Pages that hit these limits can be opened with **☰ → More → Open this page in your other browser**. The Android app uses Android's own engine, which plays H.264 video.

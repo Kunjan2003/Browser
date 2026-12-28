@@ -6,6 +6,8 @@ from pathlib import Path
 import adblock
 from PySide6.QtWebEngineCore import QWebEngineUrlRequestInfo, QWebEngineUrlRequestInterceptor
 
+from media import kind_of
+
 LISTS = {"EasyList (ads)": "https://easylist.to/easylist/easylist.txt",
          "EasyPrivacy (trackers)": "https://easylist.to/easylist/easyprivacy.txt",
          "IndianList (Indian sites)": "https://easylist-downloads.adblockplus.org/indianlist.txt"}
@@ -67,6 +69,7 @@ class Blocker(QWebEngineUrlRequestInterceptor):
         Blocker.starter = Blocker.starter or build([])
         self.engine = Blocker.starter
         self.enabled = True
+        self.found = None     # called with each video a page asks for
         self.allowed = set()  # page hosts where blocking is switched off
         self.blocked = {}     # page host -> requests blocked this session
 
@@ -96,3 +99,7 @@ class Blocker(QWebEngineUrlRequestInterceptor):
         if self.should_block(info.requestUrl().toString(), page.toString(), page.host(), KINDS.get(info.resourceType(), "other")):
             info.block(True)
             self.blocked[page.host()] = self.blocked.get(page.host(), 0) + 1
+            return
+        kind = kind_of(info.requestUrl().toString(), info.resourceType() == Kind.ResourceTypeMedia)
+        if kind and self.found:
+            self.found(page, bytes(info.requestUrl().toEncoded().data()).decode(), kind, info.initiator().toString())

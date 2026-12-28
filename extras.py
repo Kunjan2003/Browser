@@ -30,7 +30,11 @@ from version import VERSION
 ROOT = Path(__file__).resolve().parent
 WORLD = QWebEngineScript.ScriptWorldId.ApplicationWorld  # page scripts cannot see or change this world
 COLOURS = ("🔵", "🟢", "🟠", "🟣", "🔴", "🟡")
-WATCH = """if (window.qt && qt.webChannelTransport) new QWebChannel(qt.webChannelTransport, channel => {
+# A page has one channel to the browser, so its scripts share it through this promise, whichever runs first.
+SHARED = """window.traceleafBridge ||= (() => { let done; const bridge = new Promise(r => done = r); bridge.done = done; return bridge; })();
+"""
+WATCH = SHARED + """if (window.qt && qt.webChannelTransport) new QWebChannel(qt.webChannelTransport, channel => {
+  traceleafBridge.done(channel);
   // Hide ad boxes: this site's rules at once, then general rules for the class names and ids actually in use.
   const started = then => {  // this script can run before the page has its first element
     if (document.documentElement) return then();
@@ -72,6 +76,41 @@ WATCH = """if (window.qt && qt.webChannelTransport) new QWebChannel(qt.webChanne
   addEventListener("click", e => e.target.closest?.("button,input[type=submit],[role=button]") && report(), true);
   addEventListener("keydown", e => e.key === "Enter" && e.target.type === "password" && report(), true);
 });"""
+VIDEOS = SHARED + """(() => {
+  // Only the main page can reach the browser, so a frame passes its news up to it.
+  let send = info => top.postMessage({traceleafVideo: info}, "*");
+  const alone = window === top && document.contentType.startsWith("video/");
+  const broken = video => Boolean(video.error) || video.networkState === 3;
+  const tell = video => {
+    if (!(video instanceof HTMLVideoElement)) return;
+    const name = s => s.getAttribute("label") || s.getAttribute("res") || s.getAttribute("size") || "";
+    const listed = [...video.querySelectorAll("source")].map(s => [name(s), s.src]);
+    send({failed: broken(video), alone, muted: video.muted || !video.volume, time: video.currentTime || 0, page: location.href,
+      length: Number.isFinite(video.duration) ? video.duration : 0, wide: video.clientWidth >= 240 && video.clientHeight >= 130,
+      gesture: navigator.userActivation.hasBeenActive, sources: listed.length ? listed : video.currentSrc ? [["", video.currentSrc]] : []});
+  };
+  const listen = () => {
+    addEventListener("playing", e => tell(e.target), true);
+    addEventListener("volumechange", e => e.target.paused === false && tell(e.target), true);
+    addEventListener("error", e => tell(e.target.tagName === "SOURCE" ? e.target.parentElement : e.target), true);
+    // A video this engine cannot decode fails before anyone presses play, so notice the press itself.
+    addEventListener("play", e => e.target instanceof HTMLVideoElement && broken(e.target) && tell(e.target), true);
+    addEventListener("click", e => { for (const video of document.querySelectorAll("video")) {
+      const box = video.getBoundingClientRect();
+      if (broken(video) && e.clientX >= box.left && e.clientX <= box.right && e.clientY >= box.top && e.clientY <= box.bottom) return tell(video);
+    } }, true);
+    for (const video of document.querySelectorAll("video")) if (broken(video) || !video.paused && video.readyState > 2) tell(video);
+  };
+  if (window !== top) return listen();
+  traceleafBridge.then(channel => {
+    send = info => channel.objects.logins.video(JSON.stringify(info));
+    addEventListener("message", e => {
+      const info = e.data?.traceleafVideo;
+      if (info && e.source !== window) send({...info, alone: false, gesture: navigator.userActivation.hasBeenActive});
+    });
+    listen();
+  });
+})();"""
 FILL = """(() => { const [user, secret] = %s, set = (e, v) => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(e, v);
     for (const name of ["input", "change"]) e.dispatchEvent(new Event(name, {bubbles: true})); };
@@ -107,6 +146,9 @@ class LoginBridge(QObject):
     def entered(self, origin, user, password):
         self.browser.login_entered(origin, user, password)
 
+    @Slot(str)
+    def video(self, info):
+        self.browser.video_event(self.parent(), info)
 
     @Slot(str, result=str)
     def adRules(self, url):
@@ -135,6 +177,13 @@ class Extras:
         script.setSourceCode(resource(":/qtwebchannel/qwebchannel.js") + "\n" + WATCH)
         script.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentCreation)
         script.setWorldId(WORLD)
+        self.profile.scripts().insert(script)
+        script = QWebEngineScript()  # a new object, because an inserted script still follows later changes
+        script.setName("traceleaf-videos")
+        script.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentReady)
+        script.setWorldId(WORLD)
+        script.setSourceCode(VIDEOS)
+        script.setRunsOnSubFrames(True)
         self.profile.scripts().insert(script)
 
     def start_services(self):
@@ -992,6 +1041,7 @@ def build_menus(browser, menu):
                 target = QUrl(url)
                 if target.scheme() in ("http", "https"):
                     section.addAction((title or url)[:60].replace("&", "&&"), lambda chosen=target: browser.add_tab(chosen))
+    menu.addAction("Play this page's video in our player", browser.play_video)
     menu.addAction("Reading mode\tF9", browser.reader)
     menu.addAction("AI: summarise, ask or act…", browser.show_ai)
     more = menu.addMenu("More")

@@ -11,6 +11,8 @@ SHAPES = {
     "stop": "M6 6l12 12M18 6L6 18", "home": "M4 11l8-7 8 7M6 10v10h12V10M10 20v-6h4v6", "plus": "M12 5v14M5 12h14",
     "menu": "M12 5h.01M12 12h.01M12 19h.01", "bookmarks": "M6 4h12v17l-6-4-6 4z", "lock": "M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3",
     "warning": "M12 4l9 16H3zM12 10v4M12 17h.01", "search": "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16 16l5 5", "ai": "M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2zM19 16v5M16.5 18.500h5",
+    "play": "M8 5l11 7-11 7z", "pause": "M8 5v14M16 5v14", "sound": "M4 9v6h4l5 4V5L8 9zM16.500 8.500a5 5 0 0 1 0 7M19 6a9 9 0 0 1 0 12",
+    "mute": "M4 9v6h4l5 4V5L8 9zM17 9l5 6M22 9l-5 6", "full": "M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5", "video": "M3 5h18v14H3zM10 9l5 3-5 3z",
     "split": "M4 5h16v14H4zM12 5v14", "download": "M12 4v11M7 11l5 5 5-5M5 20h14",
 }
 CLOSE = (Path(__file__).resolve().parent / "assets" / "close.png").as_posix()

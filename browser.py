@@ -8,7 +8,7 @@ from urllib.parse import parse_qs
 from PySide6.QtCore import (
     QByteArray, QBuffer, QIODevice, QLockFile, QPoint, QSize, QStandardPaths, QStringListModel, Qt, QTimer, QUrl,
 )
-from PySide6.QtGui import QColor, QDesktopServices, QKeySequence, QPixmap, QShortcut
+from PySide6.QtGui import QColor, QDesktopServices, QIcon, QKeySequence, QPixmap, QShortcut
 from PySide6.QtWebEngineCore import (
     QWebEnginePage, QWebEnginePermission, QWebEngineProfile, QWebEngineProfileBuilder, QWebEngineSettings,
 )
@@ -23,6 +23,7 @@ from blocker import Blocker
 from extras import Extras, build_menus
 from dialogs import ClearDialog, DownloadsDialog, HistoryDialog, SettingsDialog
 from journal import Journal
+from player import VideoHost, self_check
 from start import StartPage
 from vault import Vault
 from widgets import CLOSE, TabArea, Toast, icon
@@ -156,7 +157,7 @@ class BrowserView(QWebEngineView):
         menu.popup(event.globalPos())
 
 
-class Browser(StartPage, Extras, QMainWindow):
+class Browser(VideoHost, StartPage, Extras, QMainWindow):
     def __init__(self, directory, profile, root=None):
         super().__init__()
         self.profile = profile
@@ -180,6 +181,7 @@ class Browser(StartPage, Extras, QMainWindow):
             self.blocker.engine = root.blocker.engine
         profile.setUrlRequestInterceptor(self.blocker)
         self.setup_scripts()
+        self.setup_video()
         self.resize(1220, 800)
         self.setWindowTitle("Traceleaf")
         self.setStyleSheet(STYLE)
@@ -234,6 +236,8 @@ class Browser(StartPage, Extras, QMainWindow):
         self.address.setCompleter(completer)
         self.address.textEdited.connect(self.suggest)
         tools.addWidget(self.address, 1)
+        self.video_button = button("video", "Play this page's video in our player", self.play_video)
+        self.video_button.hide()
         self.star = button("", "Bookmark this page (Ctrl+D)", self.bookmark)
         self.star.setStyleSheet("font-size:19px;padding:2px 8px")
         self.saved = button("bookmarks", "Bookmarks", self.bookmark_menu)
@@ -520,6 +524,8 @@ class Browser(StartPage, Extras, QMainWindow):
             QTimer.singleShot(0, self.root, lambda: self.root.discard(self))
         else:
             self.save_session()
+        if self.player and self.player.view:
+            self.player.close_player()
         for tools in self.tools_windows.values():
             tools.close()
         super().closeEvent(event)
@@ -587,7 +593,9 @@ class Browser(StartPage, Extras, QMainWindow):
         self.view().setFocus()
 
     def escape(self):
-        if self.find_bar.isVisible():
+        if self.player and self.player.view is self.view() and not self.player.popped:
+            self.player.escape()
+        elif self.find_bar.isVisible():
             self.close_find()
         elif self.isFullScreen():
             self.view().triggerPageAction(QWebEnginePage.WebAction.ExitFullScreen)
@@ -828,6 +836,9 @@ class Browser(StartPage, Extras, QMainWindow):
             self.printing[old] = lambda: self.close_tab(self.tabs.indexOf(old))
             self.statusBar().showMessage("Finishing the PDF, then closing the tab.")
             return
+        self.left_page(old)
+        if self.player and self.player.view is old:
+            self.player.close_player()
         if old.url().scheme() in ("http", "https"):
             self.closed = self.closed[-24:] + [old.url()]
         tools = self.tools_windows.pop(old, None)
@@ -862,6 +873,11 @@ class Browser(StartPage, Extras, QMainWindow):
         return not self.private and view.url().scheme() in ("http", "https")
 
     def address_changed(self, view):
+        self.left_page(view)
+        self.show_video_button()
+        if view.url() != HOME and getattr(view, "was_home", False) and view in self.tabs.views:
+            self.tabs.setTabIcon(self.tabs.indexOf(view), QIcon())
+        view.was_home = view.url() == HOME
         if view is self.side_view:
             self.side_address.setText("" if view.url() == HOME else display_url(view.url()))
         elif view is self.view():
@@ -871,7 +887,7 @@ class Browser(StartPage, Extras, QMainWindow):
         index = self.tabs.indexOf(view)
         if index >= 0:
             page = view.page()
-            sound = "🔇 " if page.isAudioMuted() else "🔊 " if page.recentlyAudible() else ""
+            sound = "▶ " if getattr(view, "in_player", False) else "🔇 " if page.isAudioMuted() else "🔊 " if page.recentlyAudible() else ""
             group = self.pref("groups", {}).get(view.group)
             badge = f"{group['colour']} {view.group}: ".replace("&", "&&") if group else ""
             self.tabs.setTabText(index, sound + badge + (title or "New tab")[:32].replace("&", "&&"))
@@ -940,7 +956,9 @@ class Browser(StartPage, Extras, QMainWindow):
         self.side_tabs.blockSignals(True)
         self.side_tabs.setCurrentRow(self.tabs.currentIndex())
         self.side_tabs.blockSignals(False)
+        self.place_player()
         if self.view():
+            self.show_video_button()
             self.progress(self.view(), self.view().page().isLoading() and 50)
         if self.find_bar.isVisible():
             self.close_find()
@@ -1097,6 +1115,9 @@ class Browser(StartPage, Extras, QMainWindow):
 def main():
     app = QApplication(sys.argv)
     app.setApplicationName("Traceleaf")
+    if len(sys.argv) == 4 and sys.argv[1] == "--check-player":
+        self_check(sys.argv[2], sys.argv[3])
+        return 0
     directory = Path(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppLocalDataLocation))
     directory.mkdir(parents=True, exist_ok=True)
     lock = QLockFile(str(directory / "profile.lock"))

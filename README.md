@@ -10,7 +10,7 @@ Download the newest **Setup.exe** (Windows) or **Android-test.apk** from [Releas
 
 1. Install 64-bit Python 3.12 or 3.13 with its Windows Python launcher.
 2. Extract or clone the project to a writable folder.
-3. Double-click **Start-Traceleaf.cmd**. The first launch downloads the pinned PySide6 dependencies and creates a virtual environment. The window opens on the offline Field desk.
+3. Double-click **Start-Traceleaf.cmd**. The first launch downloads the pinned PySide6 dependencies and creates a virtual environment. The window opens on the home page.
 
 For Linux desktop development, run these commands from the project directory. Use a distribution supported by the PySide6 wheels and a working graphical session.
 
@@ -44,6 +44,7 @@ Add any other engine in **☰ → Settings** with its address and `%s` where the
 
 All of these are in the **☰** menu.
 
+- **Home page:** search, your own shortcuts, recent sites, daily picks to explore, news from BBC and The Hindu, and weather for a city you choose. News and weather are fetched only while they are switched on. Private windows show none of it.
 - **Passwords:** logins are encrypted with AES-256-GCM under a master password that is never stored and cannot be recovered. Logins are offered only to the exact site they were saved on, and only filled when you press Ctrl+Shift+L. Import a CSV exported from Chrome, Edge or Firefox.
 - **Ad blocking:** EasyList, EasyPrivacy and IndianList, refreshed every four days. Switch it off for one site from the menu.
 - **Sync:** choose a folder that OneDrive, Google Drive or Dropbox already copies between computers. Bookmarks, logins, search engines and open tabs go into one encrypted file. History is not synced.

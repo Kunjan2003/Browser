@@ -1,6 +1,10 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Field desk</title><link rel="stylesheet" href="style.css">
-<main><header><b>Traceleaf</b><small>Field desk</small></header>
-<section class="hero"><div><small>Browsing workspace</small><h1>Your field desk.</h1><p>Search the web or enter an address. Start with @ and a keyword to use one engine, such as @yt lofi or @w Ahmedabad.</p></div><div class="rings" aria-hidden="true"></div></section>
-<form class="bar find" id="search"><input id="q" name="q" required aria-label="Search the web" placeholder="Search or enter an address" autocomplete="off"><button>Search</button></form>
-<section class="card"><small>Offline practice</small><h2>Dispatch desk</h2><p>Find order TL-1042, compare its two totals, and record what you find.</p><a class="cta" href="desk.html">Open the order desk →</a></section>
-<footer>Ctrl+L to enter a web address &nbsp; · &nbsp; Ctrl+T for a new tab &nbsp; · &nbsp; Ctrl+Shift+S to capture a step</footer></main>
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Home</title><link rel="stylesheet" href="home.css">
+<div class="hero"><svg viewBox="0 0 1600 420" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><circle class="sun" cx="1240" cy="120" r="54"/><path class="h1" d="M0 300 260 170 470 280 720 120 980 290 1210 190 1600 320V420H0z"/><path class="h2" d="M0 350Q220 250 460 330T920 320T1300 330T1600 290V420H0z"/><path class="h3" d="M0 390Q300 320 640 380T1200 370T1600 380V420H0z"/></svg>
+<div class="top"><div><div id="clock"></div><div id="day"></div></div><a id="weather" href="?do=weather">Add weather</a></div>
+<div class="middle"><h1 id="hello">Hello</h1><form id="search" action=""><span aria-hidden="true">⌕</span><input id="q" name="q" required autofocus autocomplete="off" aria-label="Search the web" placeholder="Search or enter an address"><button>Search</button></form></div></div>
+<main><nav id="shortcuts" aria-label="Shortcuts"></nav>
+<section id="recent" hidden><h2>Jump back in</h2><div class="row"></div></section>
+<section id="explore" hidden><h2>Explore today</h2><p class="sub">New picks every day</p><div class="row"></div></section>
+<section id="news" hidden><div class="head"><h2>News</h2><div id="topics"></div><a id="toggle" href="?do=news"></a></div><p class="sub" id="note"></p><div id="stories"></div></section>
+<section id="tips" hidden><h2>Get more from Traceleaf</h2><div class="row"></div></section></main>
+<script src="home.js"></script>

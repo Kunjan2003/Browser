@@ -138,7 +138,9 @@ class Extras:
         self.profile.scripts().insert(script)
 
     def start_services(self):
-        """Background work for the real program: filter lists, updates, sync."""
+        """Background work for the real program: filter lists, updates, sync, news."""
+        self.services = True
+        self.refresh_home()
         self.load_filters()
         self.extension_startup()
         QTimer.singleShot(5000, self, self.daily)
@@ -249,6 +251,7 @@ class Extras:
             for url, title in found:
                 self.journal.put_bookmark(url, title)
             self.sync()
+            self.refresh_marks()
             self.statusBar().showMessage(f"Imported {len(found)} bookmarks.", 6000)
 
     def export_bookmarks(self):

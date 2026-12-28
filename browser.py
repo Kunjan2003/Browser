@@ -6,7 +6,7 @@ from pathlib import Path
 from urllib.parse import parse_qs
 
 from PySide6.QtCore import (
-    QByteArray, QBuffer, QIODevice, QLockFile, QPoint, QStandardPaths, QStringListModel, Qt, QTimer, QUrl,
+    QByteArray, QBuffer, QIODevice, QLockFile, QPoint, QSize, QStandardPaths, QStringListModel, Qt, QTimer, QUrl,
 )
 from PySide6.QtGui import QColor, QDesktopServices, QKeySequence, QPixmap, QShortcut
 from PySide6.QtWebEngineCore import (
@@ -16,14 +16,16 @@ from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import (
     QApplication, QCompleter, QDialog, QDialogButtonBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit,
     QListWidget, QListWidgetItem, QMainWindow, QMenu, QMessageBox, QPlainTextEdit,
-    QPushButton, QSplitter, QTabWidget, QVBoxLayout, QWidget,
+    QProgressBar, QPushButton, QSizePolicy, QSplitter, QVBoxLayout, QWidget,
 )
 
 from blocker import Blocker
 from extras import Extras, build_menus
 from dialogs import ClearDialog, DownloadsDialog, HistoryDialog, SettingsDialog
 from journal import Journal
+from start import StartPage
 from vault import Vault
+from widgets import CLOSE, TabArea, Toast, icon
 from search import (
     ASSISTANTS, COMPARE, DEFAULT, ENGINES, REFUSED, search_url, site_url, split_keyword,
 )
@@ -32,21 +34,31 @@ ASSETS = Path(__file__).resolve().parent / "assets"
 LOCAL = {name: QUrl.fromLocalFile(str(ASSETS / (name + ".html"))) for name in ("home", "desk", "order")}
 HOME = LOCAL["home"]
 STYLE = """
-QMainWindow, QWidget#shell, QTabWidget::pane { background:#f4f5ed; border:0 }
-QWidget {font-family:"Segoe UI",Arial,sans-serif; font-size:14px; color:#183a30}
-QWidget#bar {background:#e5ecdf;border-bottom:1px solid #becfba}
-QPushButton {background:#f7f8ef;border:1px solid #bfcebb;border-radius:6px;padding:6px 10px}
-QPushButton:hover {background:#dce9d5} QPushButton:disabled {color:#819382}
-QPushButton#primary {background:#214f3f;color:white;border:1px solid #214f3f;font-weight:bold}
-QLineEdit,QPlainTextEdit {background:#fffef8;border:1px solid #aebfa9;border-radius:6px;padding:6px;selection-background-color:#325d4c}
-QTabBar::tab {background:#dfe7da;padding:7px 12px;margin-right:2px;border-top-left-radius:5px;border-top-right-radius:5px}
-QTabBar::tab:selected {background:#f9faf2;color:#174b35}
-QListWidget {background:#f9faf2;border:1px solid #c5d1be;border-radius:7px}
-QListWidget::item {padding:8px;border-bottom:1px solid #dde3d7} QListWidget::item:selected {background:#d2e5cf;color:#173f2c}
-QWidget#private {background:#d9cfe6;border-bottom:1px solid #a995c2}
-QLabel#heading {font:bold 23px Georgia;color:#1d4939}
-QStatusBar {background:#e5ecdf} QToolTip {color:black;background:white}
-"""
+QMainWindow, QWidget#shell {background:#f7f9f7}
+QWidget {font-family:"Segoe UI",Arial,sans-serif; font-size:14px; color:#1d2a24}
+QWidget#strip {background:#dde5e0} QWidget#strip[private="true"] {background:#3d2a5c}
+QWidget#bar {background:#f7f9f7;border-bottom:1px solid #dbe2dd} QWidget#bar[private="true"] {background:#ece6f4}
+QPushButton {background:#ffffff;border:1px solid #cfd8d2;border-radius:8px;padding:7px 12px}
+QPushButton:hover {background:#eaf2ed} QPushButton:pressed {background:#d8e6de} QPushButton:disabled {color:#93a099}
+QPushButton#flat {background:transparent;border:0;border-radius:8px;padding:7px 8px} QPushButton#flat:hover {background:#e1eae5}
+QPushButton#primary {background:#1f6b4f;color:white;border:0;font-weight:600}
+QLineEdit,QPlainTextEdit,QComboBox {background:#ffffff;border:1px solid #cfd8d2;border-radius:8px;padding:7px;selection-background-color:#1f6b4f}
+QLineEdit:focus {border:2px solid #1f6b4f;padding:6px}
+QLineEdit#address {background:#e9eeeb;border:2px solid transparent;border-radius:18px;padding:7px 10px;font-size:15px}
+QLineEdit#address:focus {background:#ffffff;border:2px solid #1f6b4f}
+QTabBar {background:transparent}
+QTabBar::tab {background:transparent;color:#33423a;padding:8px 8px 8px 10px;margin:6px 1px 0 1px;width:190px;text-align:left;border-top-left-radius:10px;border-top-right-radius:10px}
+QTabBar::tab:hover {background:#cfdad4} QTabBar::tab:selected {background:#f7f9f7;color:#14201a}
+QTabBar[private="true"]::tab:!selected {color:#e6dcf5} QTabBar[private="true"]::tab:selected {background:#ece6f4}
+QTabBar::close-button {image:url("CLOSE");width:14px;height:14px;border-radius:7px;margin-right:4px;subcontrol-position:right} QTabBar::close-button:hover {background:#b9c8c0}
+QListWidget {background:#ffffff;border:1px solid #dbe2dd;border-radius:8px}
+QListWidget::item {padding:8px;border-radius:6px} QListWidget::item:selected {background:#dcebe3;color:#14201a} QListWidget::item:hover {background:#eef4f0}
+QMenu {background:#ffffff;border:1px solid #cfd8d2;padding:6px} QMenu::item {padding:7px 28px 7px 12px;border-radius:6px} QMenu::item:selected {background:#e1ede6;color:#14201a}
+QMenu::separator {height:1px;background:#e2e8e4;margin:5px 8px}
+QLabel#heading {font:600 20px "Segoe UI"} QLabel#toast {background:#1d2a24;color:#ffffff;border-radius:10px;padding:10px 16px}
+QProgressBar#loading {background:transparent;border:0} QProgressBar#loading::chunk {background:#1f6b4f}
+QSplitter::handle {background:#dbe2dd} QToolTip {color:#14201a;background:#ffffff;border:1px solid #cfd8d2}
+""".replace("CLOSE", CLOSE)
 
 
 def display_url(url):
@@ -100,8 +112,8 @@ class BrowserPage(QWebEnginePage):
             if main_frame and url.toLocalFile() == home == self.url().toLocalFile() and url.hasQuery():
                 # The start page search box. Websites cannot open local files, so they cannot reach this.
                 query = parse_qs(url.query(QUrl.ComponentFormattingOption.FullyEncoded))
-                text = query.get("q", [""])[0]
-                QTimer.singleShot(0, self, lambda: self.browser.go(text))
+                name, value = next(((name, values[0]) for name, values in query.items()), ("", ""))
+                QTimer.singleShot(0, self, lambda: self.browser.home_action(name, value))
                 return False
             return any(url.toLocalFile() == local.toLocalFile() for local in LOCAL.values())
         scheme = url.scheme()
@@ -144,7 +156,7 @@ class BrowserView(QWebEngineView):
         menu.popup(event.globalPos())
 
 
-class Browser(Extras, QMainWindow):
+class Browser(StartPage, Extras, QMainWindow):
     def __init__(self, directory, profile, root=None):
         super().__init__()
         self.profile = profile
@@ -154,6 +166,9 @@ class Browser(Extras, QMainWindow):
         self.directory = Path(directory) if directory else root.directory
         self.vault = root.vault if root else Vault(self.journal)
         self.sync_box, self.other_devices, self.ai_panel = None, {}, None
+        self.toast = Toast(self)
+        self.fetching, self.failed = set(), {}  # home page downloads
+        self.services = False    # background downloads run only in the real program
         self.windows = []        # private windows opened from this one
         self.closed = []         # recently closed tab addresses
         self.printing = {}       # view -> what to do once its PDF is written
@@ -173,24 +188,42 @@ class Browser(Extras, QMainWindow):
         layout = QVBoxLayout(self.shell)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
-        self.bar = bar = QWidget(objectName="private" if self.private else "bar")
+        self.bar = bar = QWidget(objectName="bar")
         tools = QHBoxLayout(bar)
+        tools.setContentsMargins(8, 6, 8, 6)
+        tools.setSpacing(4)
+        self.tabs = TabArea()
+        self.strip = QWidget(objectName="strip")
+        strip = QHBoxLayout(self.strip)
+        strip.setContentsMargins(8, 0, 8, 0)
+        strip.setSpacing(4)
+        strip.addWidget(self.tabs.tabBar())
+        for part in (self.strip, bar, self.tabs.tabBar()):
+            part.setProperty("private", self.private)
+        layout.addWidget(self.strip)
         layout.addWidget(bar)
 
-        def button(label, tip, func):
-            btn = QPushButton(label)
+        def button(picture, tip, func, row=tools):
+            btn = QPushButton(objectName="flat")
+            if picture:
+                btn.setIcon(icon(picture, "#ffffff" if self.private and row is not tools else "#2b3a33"))
+                btn.setIconSize(QSize(20, 20))
             btn.setToolTip(tip)
             btn.setAccessibleName(tip)
             btn.clicked.connect(func)
-            tools.addWidget(btn)
+            row.addWidget(btn)
             return btn
 
-        self.back = button("←", "Back", lambda: self.view().back())
-        self.forward = button("→", "Forward", lambda: self.view().forward())
-        button("↻", "Reload", lambda: self.view().reload())
-        button("Home", "Field desk", lambda: self.view().setUrl(HOME))
+        button("plus", "New tab (Ctrl+T)", self.new_tab, strip)
+        strip.addStretch(1)
+        self.back = button("back", "Back", lambda: self.view().back())
+        self.forward = button("forward", "Forward", lambda: self.view().forward())
+        self.reload_button = button("reload", "Reload", self.reload_or_stop)
+        button("home", "Home", lambda: self.view().setUrl(HOME))
         self.engine_button = button("", "Choose a search engine", self.engine_menu)
-        self.address = QLineEdit(placeholderText="Search or enter a URL")
+        self.address = QLineEdit(placeholderText="Search or enter an address", objectName="address")
+        self.security = self.address.addAction(icon("search"), QLineEdit.ActionPosition.LeadingPosition)
+        self.security.triggered.connect(self.show_security)
         self.address.setAccessibleName("Address or search")
         self.address.returnPressed.connect(self.navigate)
         self.suggestions = QStringListModel(self)
@@ -201,11 +234,20 @@ class Browser(Extras, QMainWindow):
         self.address.setCompleter(completer)
         self.address.textEdited.connect(self.suggest)
         tools.addWidget(self.address, 1)
-        self.star = button("☆", "Toggle bookmark", self.bookmark)
-        self.saved = button("Bookmarks", "Open bookmarks", self.bookmark_menu)
-        button("+", "New tab", self.new_tab)
-        self.trail_button = button("Trail", "Toggle trail panel", self.toggle_panel)
-        self.menu_button = button("☰", "Menu", self.main_menu)
+        self.star = button("", "Bookmark this page (Ctrl+D)", self.bookmark)
+        self.star.setStyleSheet("font-size:19px;padding:2px 8px")
+        self.saved = button("bookmarks", "Bookmarks", self.bookmark_menu)
+        button("download", "Downloads (Ctrl+J)", self.show_downloads)
+        button("ai", "AI assistant", self.show_ai)
+        self.menu_button = button("menu", "Menu", self.main_menu)
+        self.loading = QProgressBar(objectName="loading", textVisible=False)
+        self.loading.setFixedHeight(3)
+        layout.addWidget(self.loading)
+        self.marks = QWidget(objectName="bar")
+        self.mark_row = QHBoxLayout(self.marks)
+        self.mark_row.setContentsMargins(8, 2, 8, 2)
+        self.mark_row.setSpacing(2)
+        layout.addWidget(self.marks)
         self.split = QSplitter(Qt.Orientation.Horizontal)
         layout.addWidget(self.split, 1)
         layout.addWidget(self.build_find_bar())
@@ -216,11 +258,7 @@ class Browser(Extras, QMainWindow):
         self.side_tabs.customContextMenuRequested.connect(
             lambda pos: self.tab_menu(self.side_tabs.indexAt(pos).row(), self.side_tabs.mapToGlobal(pos)))
         self.split.addWidget(self.side_tabs)
-        self.tabs = QTabWidget()
-        self.tabs.setDocumentMode(True)
-        self.tabs.setTabsClosable(True)
-        self.tabs.setMovable(True)
-        self.tabs.currentChanged.connect(self.tab_switched)
+        self.tabs.switched.connect(self.tab_switched)
         self.tabs.tabCloseRequested.connect(self.close_tab)
         self.tabs.tabBar().tabMoved.connect(lambda *_: self.sync_side())
         self.tabs.tabBar().setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
@@ -278,7 +316,7 @@ class Browser(Extras, QMainWindow):
             shortcut.activated.connect(action)
             self.shortcuts.append(shortcut)
         self.refresh_steps()
-        self.panel.setVisible(not self.private)
+        self.panel.setVisible(not self.private and self.pref("trail", False))
         self.apply_settings()
         saved = [] if self.private or not self.pref("restore", True) else self.pref("session", [])
         saved = [(item, None) if isinstance(item, str) else item for item in saved]
@@ -296,6 +334,9 @@ class Browser(Extras, QMainWindow):
             self.autosave = QTimer(self, interval=30000)
             self.autosave.timeout.connect(self.save_session)
             self.autosave.start()
+
+    def statusBar(self):
+        return self.toast
 
     # Settings and search
 
@@ -315,8 +356,10 @@ class Browser(Extras, QMainWindow):
         self.profile.settings().setAttribute(QWebEngineSettings.WebAttribute.ForceDarkMode, self.pref("dark", False))
         vertical = self.pref("vertical", False)
         self.side_tabs.setVisible(vertical)
-        self.tabs.tabBar().setVisible(not vertical)
+        self.strip.setVisible(not vertical)
         self.sync_side()
+        self.refresh_marks()
+        self.refresh_home()
 
     def go(self, text, view=None):
         """Open an address or run a search. '@yt cats' picks an engine for one search."""
@@ -368,11 +411,14 @@ class Browser(Extras, QMainWindow):
     def engine_menu(self):
         menu = QMenu(self)
         group, current = None, self.engine()[0]
+        target = menu
         for engine in self.engines():
             if engine[3] != group:
                 group = engine[3]
-                menu.addSection(group)
-            action = menu.addAction(f"{engine[0]}\t@{engine[1]}", lambda chosen=engine: self.pick_engine(chosen))
+                target = menu if group in ("Web", "Mine") else menu.addMenu({"AI": "AI search", "Sites": "Search one site"}.get(group, group))
+                if group == "Mine":
+                    menu.addSection("Your engines")
+            action = target.addAction(f"{engine[0]}\t@{engine[1]}", lambda chosen=engine: self.pick_engine(chosen))
             action.setCheckable(True)
             action.setChecked(engine[0] == current)
         menu.addSeparator()
@@ -401,7 +447,7 @@ class Browser(Extras, QMainWindow):
             ("Clear browsing data…\tCtrl+Shift+Del", self.clear_data), None,
             ("Find in page\tCtrl+F", self.open_find), ("Save page as PDF…\tCtrl+P", self.save_pdf),
             ("Zoom in\tCtrl++", lambda: self.zoom(0.1)), ("Zoom out\tCtrl+-", lambda: self.zoom(-0.1)),
-            ("Full screen\tF11", self.toggle_fullscreen), ("Developer tools\tF12", self.devtools), None,
+            ("Evidence trail", self.toggle_panel), ("Full screen\tF11", self.toggle_fullscreen), ("Developer tools\tF12", self.devtools), None,
             ("Split view", lambda: self.open_split(self.view().url())),
         ]
         for entry in entries:
@@ -562,9 +608,10 @@ class Browser(Extras, QMainWindow):
         self.set_fullscreen(not self.isFullScreen())
 
     def set_fullscreen(self, on, video=False):
-        for part in (self.bar, self.statusBar()):
-            part.setVisible(not on)
-        self.tabs.tabBar().setVisible(not on and not self.pref("vertical", False))
+        self.bar.setVisible(not on)
+        self.marks.setVisible(not on and self.mark_row.count() > 1)
+        self.loading.setVisible(not on)
+        self.strip.setVisible(not on and not self.pref("vertical", False))
         self.side_tabs.setVisible(not on and self.pref("vertical", False))
         if on:
             if not self.isFullScreen():
@@ -680,6 +727,8 @@ class Browser(Extras, QMainWindow):
         page.pdfPrintingFinished.connect(lambda path, ok: self.pdf_done(view, path, ok))
         page.certificateError.connect(lambda error: self.statusBar().showMessage(
             f"Blocked {error.url().host()}: its security certificate is not valid.", 8000))
+        view.loadStarted.connect(lambda: self.progress(view, 5))
+        view.loadProgress.connect(lambda value: self.progress(view, value))
         view.renderProcessTerminated.connect(lambda status, _: self.crashed(view, status))
         view.titleChanged.connect(lambda title: self.set_tab_title(view, title))
         view.iconChanged.connect(lambda icon: self.set_tab_icon(view, icon))
@@ -802,10 +851,11 @@ class Browser(Extras, QMainWindow):
         self.side_tabs.setCurrentRow(self.tabs.currentIndex())
         self.side_tabs.blockSignals(False)
 
-    def set_tab_icon(self, view, icon):
+    def set_tab_icon(self, view, picture):
         index = self.tabs.indexOf(view)
+        self.keep_icon(view, picture)
         if index >= 0:
-            self.tabs.setTabIcon(index, icon)
+            self.tabs.setTabIcon(index, picture)
             self.sync_side()
 
     def recordable(self, view):
@@ -833,12 +883,50 @@ class Browser(Extras, QMainWindow):
         if self.recordable(view) and title:
             self.journal.retitle(display_url(view.url()), title)
 
+    def progress(self, view, value):
+        if view is self.view():
+            busy = 0 < value < 100
+            self.loading.setValue(value if busy else 0)
+            self.reload_button.setIcon(icon("stop" if busy else "reload"))
+            self.reload_button.setToolTip("Stop" if busy else "Reload")
+
+    def reload_or_stop(self):
+        self.view().stop() if self.view().page().isLoading() else self.view().reload()
+
+    def show_security(self):
+        url = self.view().url()
+        self.statusBar().showMessage({"https": f"The connection to {url.host()} is encrypted.",
+                                      "http": f"The connection to {url.host()} is not encrypted. Do not enter passwords here."}.get(
+                                          url.scheme(), "This page is part of Traceleaf."))
+
+    def refresh_marks(self):
+        """The bookmarks bar, shown once there is something to put on it."""
+        while self.mark_row.count():
+            old = self.mark_row.takeAt(0).widget()
+            if old:
+                old.deleteLater()
+        rows = [row for row in self.journal.bookmarks() if row["url"].startswith("http")][:12] if self.pref("marks", True) else []
+        for row in rows:
+            title = row["title"] or row["url"]
+            btn = QPushButton((title[:20] + "…" if len(title) > 21 else title).replace("&", "&&"), objectName="flat")
+            btn.setToolTip(f"{title}\n{row['url']}")
+            btn.setIcon(self.site_icon(QUrl(row["url"]).host()) or icon("bookmarks", "#6a7a72"))
+            btn.clicked.connect(lambda _=False, target=row["url"]: self.go(target))
+            btn.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
+            self.mark_row.addWidget(btn)
+        self.mark_row.addStretch(1)
+        self.marks.setVisible(bool(rows))
+
     def navigate(self):
         if self.go(self.address.text()):
             self.address.setModified(False)
             self.view().setFocus()
 
     def finished(self, view, ok):
+        self.progress(view, 100)
+        if view.url() == HOME:
+            self.set_tab_icon(view, icon("home", "#1f6b4f"))
+            self.fill_home(view)
         if ok and self.recordable(view):
             self.journal.visit(display_url(view.url()), view.title())
         if view is self.view():
@@ -852,6 +940,8 @@ class Browser(Extras, QMainWindow):
         self.side_tabs.blockSignals(True)
         self.side_tabs.setCurrentRow(self.tabs.currentIndex())
         self.side_tabs.blockSignals(False)
+        if self.view():
+            self.progress(self.view(), self.view().page().isLoading() and 50)
         if self.find_bar.isVisible():
             self.close_find()
 
@@ -864,6 +954,9 @@ class Browser(Extras, QMainWindow):
         if not (self.address.hasFocus() and self.address.isModified()):
             self.address.setText("" if view.url() == HOME else url)
         self.setWindowTitle((view.title() or "New tab") + " · Traceleaf" + (" (private)" if self.private else ""))
+        scheme = "home" if view.url() == HOME else view.url().scheme()
+        self.security.setIcon(icon({"https": "lock", "http": "warning"}.get(scheme, "search"), "#b5561c" if scheme == "http" else "#5b6962"))
+        self.security.setToolTip({"https": "Encrypted connection", "http": "Not encrypted"}.get(scheme, "Search"))
         self.back.setEnabled(view.history().canGoBack())
         self.forward.setEnabled(view.history().canGoForward())
         self.star.setText("★" if any(row["url"] == url for row in self.journal.bookmarks()) else "☆")
@@ -875,6 +968,7 @@ class Browser(Extras, QMainWindow):
         try:
             added = self.journal.toggle_bookmark(display_url(view.url()), view.title())
             self.sync()
+            self.refresh_marks()
             self.statusBar().showMessage("Bookmark saved" if added else "Bookmark removed", 2500)
         except sqlite3.Error as error:
             QMessageBox.warning(self, "Bookmark", str(error))
@@ -894,6 +988,7 @@ class Browser(Extras, QMainWindow):
 
     def toggle_panel(self):
         self.panel.setVisible(self.panel.isHidden())
+        self.journal.set_setting("trail", not self.panel.isHidden())
 
     def capture(self):
         view = self.view()
@@ -1013,7 +1108,7 @@ def main():
     builder.setCachePath(str(directory / "cache"))
     profile = builder.createProfile("traceleaf", app)
     window = Browser(directory, profile)
-    window.show()
+    window.showMaximized()
     window.start_services()
     result = app.exec()
     journal = window.journal

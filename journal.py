@@ -25,6 +25,7 @@ class Journal:
                 url TEXT PRIMARY KEY, title TEXT NOT NULL, visits INTEGER NOT NULL, last TEXT NOT NULL
             );
             CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS icons(host TEXT PRIMARY KEY, png TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS changes(
                 kind TEXT NOT NULL, key TEXT NOT NULL, changed TEXT NOT NULL, gone INTEGER NOT NULL,
                 PRIMARY KEY(kind, key)
@@ -73,10 +74,20 @@ class Journal:
         return self.db.execute(f"SELECT * FROM history WHERE {where} ORDER BY last DESC LIMIT ?",
                                [word.lower() for word in words] + [limit]).fetchall()
 
+    def set_icon(self, host, png):
+        if host and self.icon(host) != png:
+            with self.db:
+                self.db.execute("INSERT OR REPLACE INTO icons VALUES(?,?)", (host, png))
+
+    def icon(self, host):
+        row = self.db.execute("SELECT png FROM icons WHERE host=?", (host,)).fetchone()
+        return row["png"] if row else ""
+
     def forget(self, urls=None):
         with self.db:
             if urls is None:
                 self.db.execute("DELETE FROM history")
+                self.db.execute("DELETE FROM icons")  # they show which sites were visited
             else:
                 self.db.executemany("DELETE FROM history WHERE url=?", [(url,) for url in urls])
 

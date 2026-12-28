@@ -19,6 +19,22 @@ jobs:
         with: {python-version: '3.12', architecture: x64, cache: pip}
       - run: python -m pip install -r requirements.txt pyinstaller==6.22.3
       - run: python -m unittest discover -s tests
+      - name: Check that live news, weather and ad lists still answer
+        continue-on-error: true
+        shell: python
+        run: |
+          import sys, tempfile
+          sys.path.insert(0, ".")
+          import blocker, home
+          for topic, feeds in home.FEEDS.items():
+              for name, url in feeds:
+                  try:
+                      items = home.read_feed(home.get(url), name)
+                      print("LIVE", topic, name, len(items), "stories,", sum(bool(i["image"]) for i in items), "pictures")
+                  except Exception as error:
+                      print("LIVE", topic, name, "FAILED", error)
+          print("LIVE weather", home.weather("Ahmedabad")["city"])
+          print("LIVE ad lists that failed:", blocker.update(tempfile.mkdtemp()))
       - run: pyinstaller --noconfirm traceleaf.spec
       - name: Build installer
         shell: pwsh
@@ -41,10 +57,10 @@ jobs:
             Start-Sleep 1
             $app = Get-Process Traceleaf -ErrorAction SilentlyContinue | Where-Object MainWindowTitle | Select-Object -First 1
             if ($app) { $title = $app.MainWindowTitle }
-            if ($title -like 'Field desk*') { break }
+            if ($title -like 'Home*') { break }
           }
           "Window title: $title"
-          if ($title -notlike 'Field desk*') { throw 'The installed app did not open its start page' }
+          if ($title -notlike 'Home*') { throw 'The installed app did not open its start page' }
           $app.CloseMainWindow() | Out-Null
           if (-not $app.WaitForExit(30000)) { throw 'The app did not close' }
           "Exit code: $($app.ExitCode)"

@@ -96,7 +96,7 @@ class BrowserTests(unittest.TestCase):
         self.profile = QWebEngineProfile()
         self.win = Browser(self.root, self.profile)
         self.win.show()
-        until(lambda: self.win.view().title() == "Field desk")
+        until(lambda: self.win.view().title() == "Home")
 
     def tearDown(self):
         self.win.close()
@@ -111,8 +111,8 @@ class BrowserTests(unittest.TestCase):
 
     def test_launch_and_fixture(self):
         page = self.win.view()
-        self.assertEqual(js(page, "document.querySelector('h1').textContent"), "Your field desk.")
-        js(page, "document.querySelector('.cta').click()")
+        self.assertTrue(js(page, "Boolean(document.querySelector('#search'))"))
+        self.enter("traceleaf://desk")
         until(lambda: page.title() == "Dispatch desk")
         until(lambda: js(page, "document.querySelectorAll('tbody tr').length") == 3)
         js(page, "filter.value='1042';filter.dispatchEvent(new Event('input'))")
@@ -131,11 +131,11 @@ class BrowserTests(unittest.TestCase):
         until(lambda: page.title() == "Fixture" and self.win.back.isEnabled())
         self.assertIn("Local test server", js(page, "document.body.innerText"))
         self.win.new_tab()
-        until(lambda: self.win.view().title() == "Field desk")
+        until(lambda: self.win.view().title() == "Home")
         self.win.tabs.setCurrentIndex(0)
         self.assertEqual(self.win.address.text(), url)
         self.win.back.click()
-        until(lambda: page.title() == "Field desk" and self.win.forward.isEnabled())
+        until(lambda: page.title() == "Home" and self.win.forward.isEnabled())
         self.win.forward.click()
         until(lambda: page.title() == "Fixture")
         loaded = []
@@ -145,7 +145,7 @@ class BrowserTests(unittest.TestCase):
         self.win.close_tab(0)
         self.win.close_tab(0)
         self.assertEqual(self.win.tabs.count(), 1)
-        until(lambda: self.win.view().title() == "Field desk")
+        until(lambda: self.win.view().title() == "Home")
 
     def test_saved_bookmarks(self):
         self.win.star.click()
@@ -206,7 +206,7 @@ class BrowserTests(unittest.TestCase):
             until(lambda: self.win.view().title() == title)
         second = Journal(self.root)
         try:
-            self.assertEqual([step["title"] for step in second.steps()], ["Field desk", "Dispatch desk"])
+            self.assertEqual([step["title"] for step in second.steps()], ["Home", "Dispatch desk"])
         finally:
             second.db.close()
         self.win.steps.setCurrentRow(0)
@@ -273,7 +273,7 @@ class BrowserTests(unittest.TestCase):
         until(lambda: js(self.win.view(), "location.search") == "?q=again")
         # The start page search box uses the same engine and keeps symbols.
         self.win.view().setUrl(HOME)
-        until(lambda: self.win.view().title() == "Field desk")
+        until(lambda: self.win.view().title() == "Home")
         until(lambda: js(self.win.view(), "Boolean(document.querySelector('#q'))"))
         js(self.win.view(), "q.value='c++ & c';search.requestSubmit();1")
         until(lambda: self.win.view().query == "c++ & c" and self.win.view().url().path() == "/find")
@@ -319,7 +319,7 @@ class BrowserTests(unittest.TestCase):
 
     def test_private_window(self):
         window = self.win.private_window()
-        until(lambda: window.view().title() == "Field desk")
+        until(lambda: window.view().title() == "Home")
         window.go(self.base("/cookie"))
         until(lambda: window.view().title() == "Cookie")
         self.assertEqual(js(window.view(), "document.cookie"), "secret=1")
@@ -367,7 +367,7 @@ class BrowserTests(unittest.TestCase):
     def test_split_view_and_vertical_tabs(self):
         self.win.open_split(QUrl(self.base()))
         until(lambda: self.win.side_view.title() == "Fixture")
-        self.assertEqual(self.win.view().title(), "Field desk")
+        self.assertEqual(self.win.view().title(), "Home")
         self.win.side_to_tab()
         until(lambda: self.win.view().title() == "Fixture")
         self.assertIsNone(self.win.side_view)

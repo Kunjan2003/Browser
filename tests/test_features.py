@@ -7,6 +7,7 @@ import tempfile
 import threading
 import unittest
 from contextlib import suppress
+from datetime import date
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import patch
@@ -14,16 +15,18 @@ from urllib.parse import parse_qs, urlsplit
 
 from PySide6.QtCore import QTimer, QUrl
 from PySide6.QtGui import QColor, QPainter, QPdfWriter
+from PySide6.QtTest import QTest
 from PySide6.QtWebEngineCore import QWebEngineProfile, QWebEngineProfileBuilder
 from PySide6.QtWidgets import QApplication, QFileDialog, QInputDialog
 
 import ai
+import home
 import blocker
 import extras
 import sync
 import updates
 import vault
-from browser import Browser
+from browser import HOME, Browser
 from extras import AISettings, ExtensionsDialog, PasswordsDialog, SyncDialog, UnlockDialog
 from journal import Journal
 from search import ENGINES
@@ -137,7 +140,7 @@ class Base(unittest.TestCase):
         win = Browser(self.root / name, profile or QWebEngineProfile())
         self.wins.append(win)
         win.show()
-        until(lambda: win.view().title() == "Field desk")
+        until(lambda: win.view().title() == "Home")
         return win
 
     def visit(self, win, path, title):
@@ -386,6 +389,67 @@ class WindowTests(Base):
         self.assertEqual(js(win.view(), "getComputedStyle(fine).display"), "block")
         win.toggle_blocking("127.0.0.1")
         until(lambda: js(win.view(), "document.readyState + (document.getElementById('ad') ? getComputedStyle(ad).display : '')") == "completeblock")
+
+    def test_home_page(self):
+        rss = """<?xml version="1.0"?><rss xmlns:media="http://search.yahoo.com/mrss/"><channel><title>Feed</title>
+            <item><title>Dummy &amp;amp; first &lt;b&gt;story&lt;/b&gt;</title><link>%s/article</link><description>&lt;p&gt;Short text&lt;/p&gt;</description>
+            <pubDate>Mon, 28 Dec 2026 06:00:00 GMT</pubDate><media:thumbnail width="240" url="%s/thumb.png"/></item>
+            <item><title>Bad link</title><link>javascript:alert(1)</link></item></channel></rss>""" % (self.site, self.site)
+        stories = home.read_feed(rss.encode(), "Dummy News")
+        self.assertEqual([(s["title"], s["about"]) for s in stories], [("Dummy & first <b>story</b>", "Short text")])
+        with self.assertRaises(ValueError):
+            home.read_feed(b'<!DOCTYPE x [<!ENTITY a "b">]><rss/>', "x")
+        win = self.browser()
+        page = win.view()
+        until(lambda: js(page, "document.querySelectorAll('#shortcuts .tile').length") == len(home.SHORTCUTS) + 1)
+        self.assertEqual(js(page, "document.querySelectorAll('#explore .card').length"), 6)
+        win.services = True
+        with patch.object(home, "news", return_value=stories) as asked:
+            win.home_action("topic", "Technology")
+            until(lambda: js(page, "document.querySelectorAll('.story').length") == 1)
+            win.refresh_home()
+            self.assertEqual(asked.call_count, 1, "news is kept for a while")
+        win.services = False
+        # Pictures are saved by the browser; anything that is not a picture is dropped.
+        Site.pdf = b"\x89PNG dummy"
+        folder = self.root / "pictures"
+        folder.mkdir()
+        self.assertTrue(home.keep_picture(self.site + "/doc.pdf", folder).startswith("file:"))
+        self.assertEqual(home.keep_picture(self.site + "/welcome", folder), "")
+        home.tidy(folder, {})
+        self.assertEqual(list(folder.iterdir()), [])
+        self.assertEqual(js(page, "document.querySelector('.story b').textContent"), "Dummy & first <b>story</b>")
+        js(page, "document.querySelector('#shortcuts .x').click();1")
+        until(lambda: len(win.pref("shortcuts", home.SHORTCUTS)) == len(home.SHORTCUTS) - 1)
+        with patch.object(QInputDialog, "getText", side_effect=[("example.com", True), ("My site", True)]):
+            js(page, "document.querySelector('.add a').click();1")
+            until(lambda: win.pref("shortcuts")[-1] == ["My site", "https://example.com"])
+        with patch.object(home, "weather", return_value={"city": "Rajkot", "now": 24, "icon": "☀️", "text": "Clear", "high": 29, "low": 14, "at": 9e9}), \
+                patch.object(QInputDialog, "getText", return_value=("Rajkot", True)):
+            js(page, "document.getElementById('weather').click();1")
+            until(lambda: "24°" in js(page, "document.getElementById('weather').textContent"))
+        js(page, "document.querySelector('.story').click();1")
+        until(lambda: page.title() == "Dummy News")
+        # A website cannot give the home page orders.
+        js(page, "location.href='%s?remove=x';1" % HOME.toString())
+        QTest.qWait(300)
+        self.assertEqual(page.title(), "Dummy News")
+        hidden = win.private_window()
+        until(lambda: js(hidden.view(), "document.body.className") == "private")
+        self.assertEqual(js(hidden.view(), "document.querySelectorAll('.tile, .story').length"), 0)
+
+    def test_bookmarks_bar_and_daily_picks(self):
+        win = self.browser()
+        self.assertFalse(win.marks.isVisible())
+        self.visit(win, "/shop", "Dummy Shop")
+        win.bookmark()
+        self.assertTrue(win.marks.isVisible())
+        self.visit(win, "/welcome", "Welcome")
+        win.mark_row.itemAt(0).widget().click()
+        until(lambda: win.view().title() == "Dummy Shop")
+        days = [home.explore(date(2026, 12, day)) for day in (1, 2, 3)]
+        self.assertEqual(len({pick[1] for day in days for pick in day}), len(home.EXPLORE))
+        self.assertIn("December_", str(days))
 
     def test_reader(self):
         win = self.browser()

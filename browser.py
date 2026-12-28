@@ -20,7 +20,7 @@ from PySide6.QtWidgets import (
 )
 
 from blocker import Blocker
-from extras import WORLD, Extras, build_menus
+from extras import Extras, build_menus
 from dialogs import ClearDialog, DownloadsDialog, HistoryDialog, SettingsDialog
 from journal import Journal
 from vault import Vault
@@ -839,9 +839,6 @@ class Browser(Extras, QMainWindow):
             self.view().setFocus()
 
     def finished(self, view, ok):
-        hide = self.blocker.hide_script(view.url().toString(), view.url().host()) if ok else None
-        if hide:
-            view.page().runJavaScript(hide, WORLD.value)
         if ok and self.recordable(view):
             self.journal.visit(display_url(view.url()), view.title())
         if view is self.view():

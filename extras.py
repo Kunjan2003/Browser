@@ -31,6 +31,34 @@ ROOT = Path(__file__).resolve().parent
 WORLD = QWebEngineScript.ScriptWorldId.ApplicationWorld  # page scripts cannot see or change this world
 COLOURS = ("🔵", "🟢", "🟠", "🟣", "🔴", "🟡")
 WATCH = """if (window.qt && qt.webChannelTransport) new QWebChannel(qt.webChannelTransport, channel => {
+  // Hide ad boxes: this site's rules at once, then general rules for the class names and ids actually in use.
+  const started = then => {  // this script can run before the page has its first element
+    if (document.documentElement) return then();
+    new MutationObserver((_, watch) => { if (document.documentElement) { watch.disconnect(); then(); } }).observe(document, {childList: true});
+  };
+  channel.objects.logins.adRules(location.href, answer => started(() => {
+    const rules = JSON.parse(answer);
+    if (!rules) return;
+    const style = document.createElement("style"), seen = new Set();
+    (document.head || document.documentElement).append(style);
+    // One rule each, so a selector this engine does not know cannot cancel the others.
+    const hide = list => { for (const selector of list) try { style.sheet.insertRule(selector + "{display:none!important}") } catch {} };
+    hide(rules.hide);
+    if (rules.generichide) return;
+    let waiting = 0;
+    const scan = () => {
+      waiting = 0;
+      const classes = [], ids = [];
+      for (const e of document.querySelectorAll("[class],[id]")) {
+        if (e.id && !seen.has("#" + e.id)) { seen.add("#" + e.id); ids.push(e.id); }
+        for (const name of e.classList) if (!seen.has("." + name)) { seen.add("." + name); classes.push(name); }
+      }
+      if (classes.length || ids.length)
+        channel.objects.logins.adBoxes(location.href, JSON.stringify([classes, ids]), found => hide(JSON.parse(found)));
+    };
+    new MutationObserver(() => { waiting ||= setTimeout(scan, 100); }).observe(document, {subtree: true, childList: true});
+    scan();
+  }));
   let last = "";
   const report = () => {
     const secrets = [...document.querySelectorAll("input[type=password]")].filter(e => e.value);
@@ -80,6 +108,16 @@ class LoginBridge(QObject):
         self.browser.login_entered(origin, user, password)
 
 
+    @Slot(str, result=str)
+    def adRules(self, url):
+        return json.dumps(self.browser.blocker.page_rules(url, QUrl(url).host()))
+
+    @Slot(str, str, result=str)
+    def adBoxes(self, url, names):
+        classes, ids = json.loads(names)
+        return json.dumps(self.browser.blocker.box_rules(url, QUrl(url).host(), classes, ids))
+
+
 class Extras:
     """Mixed into the main window."""
 
@@ -95,7 +133,7 @@ class Extras:
         script = QWebEngineScript()
         script.setName("traceleaf-logins")
         script.setSourceCode(resource(":/qtwebchannel/qwebchannel.js") + "\n" + WATCH)
-        script.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentReady)
+        script.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentCreation)
         script.setWorldId(WORLD)
         self.profile.scripts().insert(script)
 

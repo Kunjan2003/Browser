@@ -374,6 +374,19 @@ class WindowTests(Base):
         until(lambda: "/ads/banner.png" in Site.requests)
         until(lambda: js(win.view(), "document.readyState+getComputedStyle(ad).display") == "completeblock")
 
+    def test_general_ad_box_rules(self):
+        win = self.browser()
+        win.blocker.engine = blocker.build(["##.ad-banner\n###late-box\n##.kept\n127.0.0.1#@#.kept"])
+        self.visit(win, "/article", "Dummy News")
+        until(lambda: js(win.view(), "getComputedStyle(ad).display") == "none")
+        # A box added later is hidden too, and a site's exception is respected.
+        js(win.view(), """for (const [id, name] of [["late-box", ""], ["fine", "kept"]]) {
+            const box = document.createElement("div"); box.id = id; box.className = name; document.body.append(box); } 1""")
+        until(lambda: js(win.view(), "getComputedStyle(document.getElementById('late-box')).display") == "none")
+        self.assertEqual(js(win.view(), "getComputedStyle(fine).display"), "block")
+        win.toggle_blocking("127.0.0.1")
+        until(lambda: js(win.view(), "document.readyState + (document.getElementById('ad') ? getComputedStyle(ad).display : '')") == "completeblock")
+
     def test_reader(self):
         win = self.browser()
         self.visit(win, "/article", "Dummy News")

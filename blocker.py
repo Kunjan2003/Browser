@@ -1,5 +1,4 @@
 """Ad and tracker blocking with EasyList-format filters, plus a short list that works before the first download."""
-import json
 import os
 import urllib.request
 from pathlib import Path
@@ -27,11 +26,6 @@ KINDS = {Kind.ResourceTypeSubFrame: "sub_frame", Kind.ResourceTypeStylesheet: "s
          Kind.ResourceTypeObject: "object", Kind.ResourceTypeMedia: "media", Kind.ResourceTypeXhr: "xmlhttprequest",
          Kind.ResourceTypePing: "ping", Kind.ResourceTypeFavicon: "image", Kind.ResourceTypeWebSocket: "websocket",
          Kind.ResourceTypeCspReport: "csp_report"}
-HIDE = """(() => { const id = "traceleaf-hide"; if (document.getElementById(id)) return;
-  const style = document.createElement("style"); style.id = id;
-  document.documentElement.append(style);
-  // One rule each, so a selector this engine does not know cannot cancel the others.
-  for (const selector of %s) try { style.sheet.insertRule(selector + "{display:none!important}") } catch {} })()"""
 
 
 def build(texts):
@@ -81,12 +75,19 @@ class Blocker(QWebEngineUrlRequestInterceptor):
             return False
         return self.engine.check_network_urls(url, page_url, kind).matched
 
-    def hide_script(self, url, host):
-        """Script that hides ad boxes on a page, or None."""
+    def page_rules(self, url, host):
+        """Ad boxes to hide on this site, or None when blocking is off here."""
         if not self.enabled or host in self.allowed:
             return None
-        selectors = self.engine.url_cosmetic_resources(url).hide_selectors
-        return HIDE % json.dumps(sorted(selectors)) if selectors else None
+        found = self.engine.url_cosmetic_resources(url)
+        return {"hide": sorted(found.hide_selectors), "generichide": found.generichide}
+
+    def box_rules(self, url, host, classes, ids):
+        """General ad-box rules that match class names and ids seen on the page."""
+        if not self.enabled or host in self.allowed:
+            return []
+        exceptions = self.engine.url_cosmetic_resources(url).exceptions
+        return sorted(self.engine.hidden_class_id_selectors(classes, ids, exceptions))
 
     def interceptRequest(self, info):
         if info.resourceType() == Kind.ResourceTypeMainFrame or info.requestUrl().scheme() not in ("http", "https", "ws", "wss"):

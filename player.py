@@ -87,13 +87,17 @@ class SaveJob(QObject):
 
 
 class Player(QWidget):
-    def __init__(self, browser):
-        super().__init__(objectName="player")
+    def __init__(self, browser, popped=False):
+        if popped:
+            super().__init__(None, Qt.WindowType.Window | Qt.WindowType.WindowStaysOnTopHint, objectName="player")
+            self.resize(640, 460)
+        else:
+            super().__init__(browser.shell, objectName="player")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setStyleSheet(STYLE)
         self.browser, self.view, self.video, self.quality = browser, None, None, None
-        self.resume, self.popped, self.dragging = 0, False, False
+        self.resume, self.popped = 0, popped
         self.screen_area = QVideoWidget()
         self.sound = QAudioOutput(self)
         self.sound.setVolume(browser.pref("volume", 80) / 100)
@@ -123,7 +127,7 @@ class Player(QWidget):
         self.name.setTextFormat(Qt.TextFormat.PlainText)
         self.name.setMinimumWidth(40)
         row.addWidget(self.name, 1)
-        self.pop_button = button(row, "Pop out", "Keep the video on top of other windows", self.toggle_pop)
+        self.pop_button = button(row, "Pop in" if popped else "Pop out", "Keep the video on top of other windows", self.toggle_pop)
         layout.addWidget(self.top)
         layout.addWidget(self.screen_area, 1)
         self.message = QLabel(alignment=Qt.AlignmentFlag.AlignCenter)
@@ -169,7 +173,7 @@ class Player(QWidget):
 
     # Opening and closing
 
-    def open(self, view, video, at=0):
+    def open(self, view, video, at=0, quality=None):
         self.view, self.video = view, video
         self.name.setText(video.title)
         self.setWindowTitle(video.title)
@@ -177,7 +181,7 @@ class Player(QWidget):
         self.save_button.setToolTip("Download this video" if video.can_save else
                                     "Live video cannot be downloaded" if video.live else "This video is encrypted, so it can only be watched")
         self.quality_button.setEnabled(len(video.qualities) > 1)
-        self.choose(video.best(self.browser.pref("video_height", 1080)), at)
+        self.choose(quality or video.best(self.browser.pref("video_height", 1080)), at)
         self.setFocus()
 
     def choose(self, quality, at=None):
@@ -190,16 +194,16 @@ class Player(QWidget):
         self.engine.play()
 
     def close_player(self):
+        view, self.view = self.view, None
         self.engine.stop()
         self.engine.setSource(QUrl())
-        if self.popped:
-            self.toggle_pop(show=False)
-        self.browser.player_closed(self.view, self.resume)
-        self.view = self.video = None
+        self.browser.player_closed(view)
+        self.video = None
 
     def closeEvent(self, event):  # the pop-out window's own close button
         event.ignore()
-        self.close_player()
+        if self.view is not None:
+            self.close_player()
 
     # Playback
 
@@ -265,7 +269,7 @@ class Player(QWidget):
 
     def set_speed(self, speed):
         self.engine.setPlaybackRate(speed)
-        self.speed_button.setText(f"{speed}×")
+        self.speed_button.setText(f"{speed:g}×")
 
     def quality_menu(self):
         menu = QMenu(self)
@@ -304,27 +308,18 @@ class Player(QWidget):
 
     # Window
 
-    def toggle_pop(self, show=True):
-        """Move between the browser window and a small window that stays on top."""
+    def toggle_pop(self):
         self.leave_full()
-        self.popped = not self.popped
-        # The picture does not survive a move between windows, so give it a new surface.
-        old, self.screen_area = self.screen_area, QVideoWidget()
-        self.layout().replaceWidget(old, self.screen_area)
-        self.layout().setStretchFactor(self.screen_area, 1)
-        self.engine.setVideoOutput(self.screen_area)
-        old.deleteLater()
-        self.pop_button.setText("Pop in" if self.popped else "Pop out")
-        if self.popped:
-            self.browser.shell.layout().removeWidget(self)
-            self.setParent(None, Qt.WindowType.Window | Qt.WindowType.WindowStaysOnTopHint)
-            self.resize(640, 460)
-            self.show()
-        else:
-            self.setParent(None)
-            self.browser.dock_player()
-        if show:
-            self.browser.place_player()
+        self.browser.swap_player(not self.popped)
+
+    def retire(self):
+        """Stop for good. A live video surface must never move between windows: that can crash on Windows."""
+        self.engine.stop()
+        self.engine.setSource(QUrl())
+        self.engine.setVideoOutput(None)
+        self.view = None
+        self.hide()
+        self.deleteLater()
 
     def is_full(self):
         return self.isFullScreen() if self.popped else self.browser.isFullScreen()
@@ -420,11 +415,10 @@ class VideoHost:
                 if not quiet or isinstance(error, media.Protected):
                     self.statusBar().showMessage(str(error)[:200])
                 return
-            if self.player is None:
-                self.player = Player(self)
-                self.dock_player()
-            elif self.player.view is not None:
+            if self.player and self.player.view is not None:
                 self.player.close_player()
+            if self.player is None:
+                self.dock_player(Player(self))
             view.in_player = True
             view.was_muted = view.page().isAudioMuted()
             view.page().runJavaScript("document.querySelectorAll('video,audio').forEach(v => v.pause())")
@@ -433,9 +427,24 @@ class VideoHost:
             self.place_player()
         jobs.start(self, lambda: media.resolve(self.relay, session, title, [item[:2] for item in seen], sources), ready)
 
-    def dock_player(self):
-        layout = self.shell.layout()
-        layout.insertWidget(layout.indexOf(self.split) + 1, self.player, 1)
+    def dock_player(self, player):
+        self.player, layout = player, self.shell.layout()
+        layout.insertWidget(layout.indexOf(self.split) + 1, player, 1)
+
+    def swap_player(self, popped):
+        """Carry on in a new player: a small window on top of others, or back inside the browser."""
+        old = self.player
+        view, video, quality, at, speed = old.view, old.video, old.quality, old.engine.position(), old.engine.playbackRate()
+        old.retire()
+        if popped:
+            self.player = Player(self, popped=True)
+        else:
+            self.dock_player(Player(self))
+        self.player.open(view, video, at, quality)
+        self.player.set_speed(speed)
+        if popped:
+            self.player.show()
+        self.place_player()
 
     def place_player(self):
         """Show the player in place of its own tab's page, and the page everywhere else."""
@@ -448,15 +457,18 @@ class VideoHost:
             if here:
                 self.player.setFocus()
 
-    def player_closed(self, view, _):
+    def player_closed(self, view):
         if view is not None and shiboken6.isValid(view):
             view.in_player = False
             view.page().setAudioMuted(getattr(view, "was_muted", False))
             self.own_page.add(id(view))  # the user chose the page's own player; keep to it until they leave the page
         if self.isFullScreen():
             self.set_fullscreen(False)
-        self.player.view = None
         self.player.top.show()
+        if self.player.popped:
+            self.player.retire()
+            self.player = None
+            return
         self.place_player()
 
     def left_page(self, view):

@@ -1,8 +1,8 @@
 """Passwords, sync, filters, reader, groups, AI, extensions, updates and import, against dummy sites and data."""
 import hashlib
 import json
+import os
 import sqlite3
-import sys
 import tempfile
 import threading
 import unittest
@@ -667,7 +667,7 @@ class WindowTests(Base):
             until(red, 20)
             self.assertFalse(saved.called)
 
-    @unittest.skipUnless(sys.platform == "win32", "needs a real desktop")
+    @unittest.skipUnless(os.environ.get("TEST_SCREEN_SHARE"), "needs a real screen; build machines can hang")
     def test_screen_share_dialog(self):
         """The dialog must do as well as handing the screen straight to the engine. Some test machines cannot capture at all."""
         results = {}

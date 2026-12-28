@@ -247,17 +247,29 @@ class VideoTests(unittest.TestCase):
         self.visit(win, "/file", "File page")
         win.play_video()
         wait(lambda: win.player and win.player.engine.position() > 300)
-        player = win.player
-        player.toggle_pop()
-        self.assertTrue(player.isWindow() and player.isVisible() and win.split.isVisible())
-        wait(lambda: self.shown_height(player) == 720)
-        player.toggle_pop()
-        self.assertTrue(player.isVisible() and not player.isWindow() and not win.split.isVisible())
-        before = player.engine.position()
-        wait(lambda: player.engine.position() > before + 300)
+        self.assertFalse(win.split.isVisible())
+        win.player.engine.setPosition(8000)
+        wait(lambda: win.player.engine.position() > 8200)
+        for popped in (True, False, True, False):
+            win.player.toggle_pop()
+            player = win.player
+            self.assertEqual((player.isWindow(), win.split.isVisible(), player.isVisible()), (popped, popped, True))
+            wait(lambda: self.shown_height(player) == 720 and player.engine.position() > 8000)
         win.close_tab(0)
         self.assertFalse(player.isVisible())
         self.assertEqual(player.engine.playbackState(), QMediaPlayer.PlaybackState.StoppedState)
+
+    def test_closing_the_popped_out_window(self):
+        win = self.window()
+        self.visit(win, "/file", "File page")
+        win.play_video()
+        wait(lambda: win.player and win.player.engine.position() > 300)
+        win.player.toggle_pop()
+        win.player.close()
+        self.assertIsNone(win.player)
+        self.assertFalse(win.view().page().isAudioMuted())
+        win.play_video()
+        wait(lambda: win.player and win.player.isVisible() and not win.player.isWindow() and win.player.engine.position() > 300)
 
     def test_own_player_sites(self):
         win = self.window()

@@ -186,6 +186,7 @@ final class Pages {
                 }
                 return false;
             }
+            if (scheme.equals("blob") || scheme.equals("about")) return false; // a file the page made, or an empty frame
             if (request.isForMainFrame() && request.hasGesture() && scheme.matches("mailto|tel|sms|upi|geo|market|whatsapp"))
                 try { app.startActivity(new Intent(Intent.ACTION_VIEW, url)); } catch (ActivityNotFoundException error) { app.toast("No app can open this link"); }
             return true;

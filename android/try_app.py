@@ -190,6 +190,7 @@ threading.Thread(target=ThreadingHTTPServer(("", 8099), Site).serve_forever, dae
 
 print(adb("install", "-r", "-g", "android/app/build/outputs/apk/debug/app-debug.apk"))
 adb("shell", "settings", "put", "secure", "immersive_mode_confirmations", "confirmed")
+adb("shell", "settings", "put", "global", "hide_error_dialogs", "1")
 adb("reverse", "tcp:8099", "tcp:8099")
 print(re.findall(r"Current WebView package.*", adb("shell", "dumpsys", "webviewupdate")))
 adb("shell", f"run-as {APP} sh -c 'mkdir -p files/filters && echo \"! dummy list\" > files/filters/9.txt && echo \"/ads/tracker.js\" >> files/filters/9.txt && echo \"##.dummy-ad\" >> files/filters/9.txt'")
@@ -360,7 +361,9 @@ stamp = sync.now()
 state = sync.merge(state, {"bookmarks": {"https://desktop.example/": {"t": stamp, "gone": False, "value": "From my computer"}},
                            "tabs": {"Dummy PC": {"t": stamp, "gone": False, "value": [["https://pc.example/", "Open on the PC"]]}}})
 (FILES / "traceleaf-sync.json").write_text(json.dumps(box.seal(state)))
-adb("push", str(FILES / "traceleaf-sync.json"), "/sdcard/Download/traceleaf-sync.json")
+# Written into the same file, as a cloud folder's own app does; replacing it confuses the emulator's Downloads app.
+adb("push", str(FILES / "traceleaf-sync.json"), "/data/local/tmp/sync.json")
+adb("shell", "cat /data/local/tmp/sync.json > /sdcard/Download/traceleaf-sync.json")
 menu("Sync")
 tap("Sync now")
 wait("From my computer")  # on the bookmarks bar

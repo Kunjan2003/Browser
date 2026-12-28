@@ -919,12 +919,9 @@ public class MainActivity extends Activity {
     void download(Tab tab, String link, String agent, String disposition, String type) {
         if (tab.web.getUrl() != null) tab.page = tab.web.getUrl(); // the page itself stays where it is
         if (link.startsWith("blob:") || link.startsWith("data:")) {
-            String name = link.startsWith("data:") ? URLUtil.guessFileName("https://file/download", disposition, type) : URLUtil.guessFileName(link.replaceFirst("^blob:", ""), disposition, type);
-            new AlertDialog.Builder(this).setTitle("Download file?").setMessage(name).setPositiveButton("Download", (dialog, which) -> {
-                tab.saving = true;
-                tab.web.evaluateJavascript("fetch(" + JSONObject.quote(link) + ").then(r => r.blob()).then(b => { const f = new FileReader(); f.onload = () => traceleafApp.postMessage(JSON.stringify([0, 'file', "
-                        + JSONObject.quote(name) + ", f.result])); f.readAsDataURL(b); })", null);
-            }).setNegativeButton("Cancel", null).show();
+            String name = URLUtil.guessFileName(link.startsWith("data:") ? "https://file/download" : link.replaceFirst("^blob:", ""), disposition, type);
+            tab.web.evaluateJavascript("fetch(" + JSONObject.quote(link) + ").then(r => r.blob()).then(b => { const f = new FileReader(); f.onload = () => traceleafApp.postMessage(JSON.stringify([0, 'file', "
+                    + JSONObject.quote(name) + ", f.result])); f.readAsDataURL(b); })", null);
             return;
         }
         if (!link.startsWith("http")) { toast("This kind of download is not supported"); return; }
@@ -942,14 +939,17 @@ public class MainActivity extends Activity {
         }).setNegativeButton("Cancel", null).show();
     }
 
-    void saveData(String name, String data) {
-        work(() -> {
-            int comma = data.indexOf(',');
+    /** A file that a page made, as a data address. */
+    void madeFile(String wanted, String data) {
+        int comma = data.indexOf(',');
+        if (screenView != null || !data.startsWith("data:") || comma < 0) return;
+        String type = data.substring(5, comma).replaceFirst(";.*$", ""), name = wanted.isEmpty() ? URLUtil.guessFileName("https://file/download", null, type) : wanted;
+        new AlertDialog.Builder(this).setTitle("Download file?").setMessage(name + "\nmade by this page").setPositiveButton("Download", (dialog, which) -> work(() -> {
             byte[] bytes = android.util.Base64.decode(data.substring(comma + 1), android.util.Base64.DEFAULT);
-            String type = data.substring(5, comma).replaceFirst(";.*$", "");
-            SaveService.publish(getApplicationContext(), new ByteArrayInputStream(bytes), Streams.fileName(name.replaceFirst("\\.[^.]*$", ""), name.contains(".") ? name.substring(name.lastIndexOf('.')) : ""), type);
+            int dot = name.lastIndexOf('.');
+            SaveService.publish(getApplicationContext(), new ByteArrayInputStream(bytes), Streams.fileName(dot > 0 ? name.substring(0, dot) : name, dot > 0 ? name.substring(dot).replaceAll("[^.\\w-]", "") : ""), type.isEmpty() ? "application/octet-stream" : type);
             return null;
-        }, (done, error) -> toast(error == null ? "Saved " + name : "Could not save " + name));
+        }, (done, error) -> toast(error == null ? "Saved " + name : "Could not save " + name))).setNegativeButton("Cancel", null).show();
     }
 
     private void downloads() {

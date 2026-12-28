@@ -12,7 +12,6 @@ final class Tab {
     volatile String page = "";     // the main page's address, for the threads that load its parts
     String group, query = "", asked = "";
     String pending, saved = "";    // not loaded yet: a tab from the last session
-    boolean saving;                // the user agreed to save a file that this page made
     boolean ownPage, reader, muted;
     Bitmap icon;
     int blocked;

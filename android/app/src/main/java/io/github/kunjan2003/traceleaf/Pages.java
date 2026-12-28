@@ -118,7 +118,7 @@ final class Pages {
                 return new JSONArray(rules.hidden(tab.page, words(names.getJSONArray(0)), words(names.getJSONArray(1)))).toString();
             }
             case "file":
-                if (tab.saving) { tab.saving = false; app.saveData(ask.getString(2), ask.getString(3)); }
+                app.madeFile(ask.getString(2), ask.getString(3));
                 return null;
             default: return null;
         }

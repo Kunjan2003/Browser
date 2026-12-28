@@ -18,7 +18,15 @@ jobs:
       - uses: actions/setup-python@v5
         with: {python-version: '3.12', architecture: x64, cache: pip}
       - run: python -m pip install -r requirements.txt pyinstaller==6.22.3
-      - run: python -m unittest discover -s tests
+      - run: python -X faulthandler -m unittest discover -s tests -v
+        timeout-minutes: 10
+        env: {TEST_LIMIT: '420'}
+      - name: Repeat the video tests
+        shell: pwsh
+        timeout-minutes: 12
+        env: {TEST_LIMIT: '150'}
+        run: |
+          foreach ($i in 1..6) { python -X faulthandler -m unittest discover -s tests -p test_video.py -v; if ($LASTEXITCODE) { throw "Run $i failed" } }
       - name: Check that live news, weather and ad lists still answer
         continue-on-error: true
         shell: python
@@ -94,7 +102,7 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
-          target: google_apis
+          target: default  # without Google services, whose restarts close apps in the middle of the test
           arch: x86_64
           script: python3 android/try_app.py
       - run: mkdir -p release && cp android/app/build/outputs/apk/debug/app-debug.apk release/Traceleaf-Android-test.apk

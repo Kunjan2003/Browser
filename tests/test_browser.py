@@ -1,4 +1,6 @@
+import faulthandler
 import json
+import os
 from contextlib import suppress
 import subprocess
 import sys
@@ -25,6 +27,8 @@ from journal import Journal
 from search import ENGINES, search_url, split_keyword, valid_template
 
 app = QApplication.instance() or QApplication([])
+if os.environ.get("TEST_LIMIT"):  # on the build machine, say where a stuck test is instead of waiting for ever
+    faulthandler.dump_traceback_later(int(os.environ["TEST_LIMIT"]), exit=True)
 
 
 def until(check, timeout=8):

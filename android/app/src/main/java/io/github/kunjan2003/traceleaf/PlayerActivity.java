@@ -157,7 +157,7 @@ public class PlayerActivity extends Activity {
             dialog.dismiss();
             Streams.Quality chosen = media.video.qualities.get(which);
             if (chosen.height > 0) Store.get(this).prefs.edit().putInt("height", chosen.height).apply();
-            play(chosen, player.getCurrentPosition());
+            play(chosen, player.getPlaybackState() == Player.STATE_ENDED ? 0 : player.getCurrentPosition());
         }).show();
     }
 

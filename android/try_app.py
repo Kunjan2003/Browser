@@ -141,12 +141,6 @@ def back():
     time.sleep(0.7)
 
 
-def pause():
-    """Controls stay on screen while a video is paused."""
-    adb("shell", "input", "keyevent", "127")
-    time.sleep(1)
-
-
 def menu(item):
     tap("Menu")
     tap(item)
@@ -187,7 +181,7 @@ def ffmpeg(*args):
 
 # Dummy videos: one file, and one stream with two qualities.
 for height in (720, 360):
-    ffmpeg("-f", "lavfi", "-i", f"testsrc=size={height * 16 // 9}x{height}:rate=25:duration=30", "-f", "lavfi", "-i", "sine=duration=30", "-c:v", "libx264", "-preset", "veryfast",
+    ffmpeg("-f", "lavfi", "-i", f"testsrc=size={height * 16 // 9}x{height}:rate=25:duration=16", "-f", "lavfi", "-i", "sine=duration=16", "-c:v", "libx264", "-preset", "veryfast",
            "-pix_fmt", "yuv420p", "-g", "50", "-c:a", "aac", "-movflags", "+faststart", FILES / f"{height}.mp4")
     ffmpeg("-i", FILES / f"{height}.mp4", "-c", "copy", "-hls_time", "4", "-hls_playlist_type", "vod", "-hls_segment_filename", FILES / f"{height}-%02d.ts", FILES / f"{height}.m3u8")
 (FILES / "720.mp4").rename(FILES / "clip.mp4")
@@ -315,24 +309,21 @@ wait("The shop was searched.")
 wait("Results for mango")
 tap("Close AI assistant")
 
-print("== Video player")
+print("== Video player")  # the screen can only be read once a video has ended, since its clock keeps changing before that
 view("/video")
 tap("Play it")
 time.sleep(6)
 if len(shot("player").resize((60, 130)).getcolors(10000)) < 60:
     stop("The player shows no picture")
-pause()
-tap("Back to page")
+tap("Back to page", seconds=60)
 view("/stream")
 tap("Start stream")
 wait("Stream asked for")
 tap("Play in Traceleaf player")
-time.sleep(5)
-pause()
-tap("Quality 720p")
+tap("Quality 720p", seconds=60)
 tap("360p")
-time.sleep(4)
-pause()
+time.sleep(5)
+shot("player-360")
 wait("Quality 360p")
 tap("Download")
 tap("Download 360p")
@@ -340,7 +331,7 @@ logged("Saved stream 360p.mp4", 120)
 adb("pull", "/sdcard/Download/stream 360p.mp4", str(FILES / "saved.mp4"))
 facts = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_name,height:format=duration", "-of", "csv=p=0", FILES / "saved.mp4"], capture_output=True, text=True).stdout.split()
 print("saved video:", facts)
-if "h264,360" not in facts or "aac" not in facts or not 28 < float(facts[-1]) < 32:
+if "h264,360" not in facts or "aac" not in facts or not 15 < float(facts[-1]) < 18:
     stop("The saved stream is not right")
 back()
 if "Back to page" in screen():

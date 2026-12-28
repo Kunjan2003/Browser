@@ -196,7 +196,7 @@ final class Pages {
             String url = uri.toString();
             if (MainActivity.HOME_HOST.equals(uri.getHost())) return own(uri);
             if (!url.startsWith("http")) return null;
-            if (request.isForMainFrame()) { tab.page = url; return null; }
+            if (request.isForMainFrame()) { tab.page = url; tab.blocked = 0; return null; }
             Filters rules = blocking(tab) ? filters : null;
             if (rules != null && rules.blocks(url, tab.page, kind(request))) {
                 tab.blocked++;
@@ -227,7 +227,6 @@ final class Pages {
 
         @Override public void onPageStarted(WebView view, String url, Bitmap icon) {
             if (!url.startsWith("data:")) tab.page = url;
-            tab.blocked = 0;
             tab.ownPage = false;
             tab.icon = null;
             if (!Filters.host(url).equals(tab.asked)) tab.query = ""; // the search results were left

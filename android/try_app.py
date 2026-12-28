@@ -107,8 +107,9 @@ def wait(text, seconds=60, gone=False):
     end, found, tries = time.time() + seconds, "", 0
     while time.time() < end:
         found, tries = screen(), tries + 1
-        if tries % 8 == 0 and "Back to page" not in found:  # newer web engines sometimes forget to describe a page until it moves
-            adb("shell", "input", "swipe", "540", "1100", "540", "1000", "200")
+        if tries % 8 == 0 and place(found, "Reload", "content-desc"):  # Android 15's engine sometimes shows a page without describing it
+            print("reloading", flush=True)
+            adb("shell", "input", "tap", *map(str, place(found, "Reload", "content-desc")))
         if found and (text.lower() in found.lower()) != gone:
             print("ok:", "no" if gone else "", text, flush=True)
             return found

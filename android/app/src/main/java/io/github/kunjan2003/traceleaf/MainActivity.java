@@ -175,7 +175,7 @@ public class MainActivity extends Activity {
         engineButton = Look.text(this, "", 13, Look.GREEN);
         engineButton.setTypeface(Typeface.DEFAULT_BOLD);
         engineButton.setSingleLine();
-        engineButton.setMaxWidth(dp(96));
+        engineButton.setMaxWidth(dp(118));
         engineButton.setEllipsize(android.text.TextUtils.TruncateAt.END);
         engineButton.setGravity(Gravity.CENTER);
         engineButton.setPadding(dp(14), 0, dp(8), 0);

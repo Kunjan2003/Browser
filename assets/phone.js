@@ -1,4 +1,4 @@
-// Connects the shared page scripts to the Android app. LOGINS and VIDEOS are replaced by those scripts.
+// Connects the shared page scripts to the Android app, which puts those scripts in the two marked places.
 (() => {
   if (!window.traceleafApp || location.hostname === "home.traceleaf.invalid") return;
   const port = window.traceleafApp, waiting = {};
@@ -10,7 +10,7 @@
   }});
   port.onmessage = event => { const [id, value] = JSON.parse(event.data); waiting[id]?.(value); delete waiting[id]; };
   const traceleafBridge = Promise.resolve({objects: {logins}});
-  LOGINS
-  const ready = () => { VIDEOS };
+  /*LOGINS*/
+  const ready = () => { /*VIDEOS*/ };
   if (document.readyState === "loading") addEventListener("DOMContentLoaded", ready); else ready();
 })();

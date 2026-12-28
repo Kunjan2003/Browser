@@ -90,7 +90,7 @@ final class Pages {
                     if (answer != null) reply.postMessage(new JSONArray().put(ask.getInt(0)).put(answer).toString());
                 } catch (JSONException ignored) { } // a page can send anything
             });
-            String script = app.store.asset("phone.js").replace("LOGINS", app.store.asset("logins.js")).replace("VIDEOS", app.store.asset("videos.js"));
+            String script = app.store.asset("phone.js").replace("/*LOGINS*/", app.store.asset("logins.js")).replace("/*VIDEOS*/", app.store.asset("videos.js"));
             WebViewCompat.addDocumentStartJavaScript(web, script, Set.of("*"));
         }
         web.setWebViewClient(new Client(tab));

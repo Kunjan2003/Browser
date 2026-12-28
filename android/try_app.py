@@ -91,7 +91,7 @@ def screen():
 def stop(why, found=""):
     shot("failed")
     texts = re.findall(r'(?:text|content-desc)="([^"]+)"', found)
-    raise SystemExit(f"{why}\n--- on screen: {texts[:120]}\n--- app log\n" + "\n".join(adb("logcat", "-d", "-s", "Traceleaf", "AndroidRuntime", "chromium").splitlines()[-60:])
+    raise SystemExit(f"{why}\n--- on screen: {texts[:120]}\n--- app log\n" + "\n".join(adb("logcat", "-d", "-s", "Traceleaf", "AndroidRuntime:E", "chromium").splitlines()[-60:])
                      + f"\n--- crashes\n{adb('logcat', '-d', '-b', 'crash')[-5000:]}\n--- exits\n{adb('shell', 'dumpsys', 'activity', 'exit-info', APP)[:1500]}")
 
 

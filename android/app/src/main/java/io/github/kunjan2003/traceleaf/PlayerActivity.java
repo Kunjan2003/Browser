@@ -92,14 +92,6 @@ public class PlayerActivity extends Activity {
         setContentView(root);
         view.setControllerVisibilityListener((PlayerView.ControllerVisibilityListener) shown -> bar.setVisibility(isInPictureInPictureMode() ? View.GONE : shown));
         view.setFullscreenButtonClickListener(full -> setRequestedOrientation(full ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE : ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED));
-        player = new ExoPlayer.Builder(this).setMediaSourceFactory(new DefaultMediaSourceFactory(media.sources(this))).setSeekBackIncrementMs(10000).setSeekForwardIncrementMs(10000).build();
-        player.addListener(new Player.Listener() {
-            @Override public void onPlayerError(PlaybackException error) {
-                message.setText("This video could not be played here (" + error.getErrorCodeName() + ").\nPress “Back to page” to use the site's own player.");
-                bar.setVisibility(View.VISIBLE);
-            }
-        });
-        view.setPlayer(player);
         int limit = Store.get(this).prefs.getInt("height", 1080);
         Streams.Quality best = media.video.qualities.get(media.video.qualities.size() - 1);
         for (Streams.Quality one : media.video.qualities) if (one.height <= limit) { best = one; break; }
@@ -125,8 +117,20 @@ public class PlayerActivity extends Activity {
         return button;
     }
 
-    /** Start one quality, carrying on from the same moment. */
+    /** Start one quality, carrying on from the same moment. Each gets a new player: some decoders mix up sizes when they are reused. */
     private void play(Streams.Quality wanted, long at) {
+        float speed = player == null ? 1 : player.getPlaybackParameters().speed;
+        view.setPlayer(null);
+        if (player != null) player.release();
+        player = new ExoPlayer.Builder(this).setMediaSourceFactory(new DefaultMediaSourceFactory(media.sources(this))).setSeekBackIncrementMs(10000).setSeekForwardIncrementMs(10000).build();
+        player.addListener(new Player.Listener() {
+            @Override public void onPlayerError(PlaybackException error) {
+                message.setText("This video could not be played here (" + error.getErrorCodeName() + ").\nPress “Back to page” to use the site's own player.");
+                bar.setVisibility(View.VISIBLE);
+            }
+        });
+        view.setPlayer(player);
+        player.setPlaybackSpeed(speed);
         quality = wanted;
         qualityButton.setText(wanted.label);
         qualityButton.setContentDescription("Quality " + wanted.label);
@@ -156,10 +160,6 @@ public class PlayerActivity extends Activity {
         new AlertDialog.Builder(this).setTitle("Quality").setSingleChoiceItems(labels(""), media.video.qualities.indexOf(quality), (dialog, which) -> {
             dialog.dismiss();
             Streams.Quality chosen = media.video.qualities.get(which);
-            // A fresh surface: some decoders do not stretch a smaller picture over the surface of a larger one.
-            View surface = view.getVideoSurfaceView();
-            surface.setVisibility(View.GONE);
-            surface.post(() -> surface.setVisibility(View.VISIBLE));
             if (chosen.height > 0) Store.get(this).prefs.edit().putInt("height", chosen.height).apply();
             play(chosen, player.getPlaybackState() == Player.STATE_ENDED ? 0 : player.getCurrentPosition());
         }).show();

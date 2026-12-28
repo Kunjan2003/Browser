@@ -104,9 +104,11 @@ def stop(why, found=""):
 
 
 def wait(text, seconds=60, gone=False):
-    end, found = time.time() + seconds, ""
+    end, found, tries = time.time() + seconds, "", 0
     while time.time() < end:
-        found = screen()
+        found, tries = screen(), tries + 1
+        if tries % 8 == 0 and "Back to page" not in found:  # newer web engines sometimes forget to describe a page until it moves
+            adb("shell", "input", "swipe", "540", "1100", "540", "1000", "200")
         if found and (text.lower() in found.lower()) != gone:
             print("ok:", "no" if gone else "", text, flush=True)
             return found

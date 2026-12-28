@@ -10,7 +10,7 @@ from unittest.mock import patch
 from urllib.parse import urlsplit
 
 import av
-from PySide6.QtCore import QEventLoop, Qt, QTimer
+from PySide6.QtCore import QEventLoop, QPoint, Qt, QTimer
 from PySide6.QtMultimedia import QMediaPlayer
 from PySide6.QtNetwork import QNetworkCookie
 from PySide6.QtTest import QTest
@@ -162,7 +162,12 @@ class VideoTests(unittest.TestCase):
     def click(self, win, x, y):
         """A real click, so the page sees that the user acted."""
         target = win.view().focusProxy() or win.view()
-        QTest.mouseClick(target, Qt.MouseButton.LeftButton, pos=target.rect().topLeft() + type(target.rect().topLeft())(x, y))
+        for _ in range(20):  # a click before the page is on screen is ignored
+            QTest.mouseClick(target, Qt.MouseButton.LeftButton, pos=QPoint(x, y))
+            pause(150)
+            if win.player or js(win.view(), "navigator.userActivation.hasBeenActive"):
+                return
+        self.fail("The page never noticed the click")
 
     def shown_height(self, player):
         frame = player.screen_area.videoSink().videoFrame()

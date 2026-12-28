@@ -139,6 +139,14 @@ def tap(label, attribute="(?:text|content-desc|hint)", seconds=45):
     stop(f"Nothing to tap: {label}", found)
 
 
+def tap_field(number):
+    """Tap a field of the page by its order, since not every web engine tells Android the names of fields."""
+    page = wait("Sign in").partition('class="android.webkit.WebView"')[2]
+    x1, y1, x2, y2 = map(int, re.findall(r'class="android.widget.EditText"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', page)[number])
+    adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
+    time.sleep(0.7)
+
+
 def write(text):
     adb("shell", "input", "text", text.replace(" ", "%s"))
     time.sleep(0.5)
@@ -278,9 +286,9 @@ back()
 
 print("== Passwords")
 view("/login")
-tap("user", "resource-id")
+tap_field(0)
 write("asha")
-tap("pass", "resource-id")
+tap_field(1)
 write("dummy-Pass-1")
 back()
 tap("Sign in")
